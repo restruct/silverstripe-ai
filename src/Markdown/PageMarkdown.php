@@ -498,6 +498,10 @@ class PageMarkdown
      * real session, so a canView() that reads the session (a page visible to one logged-in customer through data in
      * the session, not through a Member) said yes to that visitor, and the .md / llms.txt response, publicly
      * cacheable, carried a page an anonymous visitor may not see (security review 2026-12-02, M3).
+     *
+     * Since 1.0.2 the fresh request takes over the original request's scheme and Host header (nothing else: no
+     * session, no cookies, no other headers). A new HTTPRequest is "http" until told otherwise, so in 1.0.1 every
+     * absolute link built under it (the .md "Source:" line, AbsoluteLink()) came out as http:// on an https site.
      */
     public function asAnonymousLive(callable $fn): mixed
     {
@@ -515,6 +519,8 @@ class PageMarkdown
             # Code that asks the Injector for "the" request (instead of Controller::curr()) gets the same blank one
             $injector = Injector::inst();
             $previous = $injector->has(HTTPRequest::class) ? $injector->get(HTTPRequest::class) : null;
+            # Where the site is reached (1.0.2): scheme and host only, so absolute links keep https
+            $this->carryOrigin($previous, $request);
             $injector->registerService($request, HTTPRequest::class);
             $controller->setRequest($request);
             $controller->pushCurrent();
@@ -529,6 +535,34 @@ class PageMarkdown
                 }
             }
         });
+    }
+
+    /**
+     * Copy the scheme and the Host header of the original request onto the fresh one asAnonymousLive() renders
+     * with. The original is the Injector's HTTPRequest, else the current controller's request; without either (a
+     * queued job, the CLI) the fresh request keeps its defaults and Director falls back to the configured base URL
+     * as before. Never the session, cookies or any other header: those are what the fresh request is for.
+     */
+    protected function carryOrigin(?HTTPRequest $original, HTTPRequest $fresh): void
+    {
+        if ($original === null) {
+            # SS5 has has_curr() and warns from curr() without a controller; SS6 dropped has_curr(), curr() is nullable
+            $current = method_exists(Controller::class, 'has_curr')
+                ? (Controller::has_curr() ? Controller::curr() : null)
+                : Controller::curr();
+            $original = $current?->getRequest();
+        }
+        if (!$original instanceof HTTPRequest) {
+            return;
+        }
+        $scheme = strtolower((string) $original->getScheme());
+        if ($scheme === 'http' || $scheme === 'https') {
+            $fresh->setScheme($scheme);
+        }
+        $host = (string) $original->getHeader('Host');
+        if ($host !== '') {
+            $fresh->addHeader('Host', $host);
+        }
     }
 
     private function oneLine(string $text): string

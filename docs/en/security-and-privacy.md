@@ -71,7 +71,8 @@ set. When on:
 
 - only content an anonymous visitor may see on the live stage is served, whoever asks (checks run as no member, on
   the live stage, with a fresh request and an empty session: since 1.0.1 the visitor's own session never reaches
-  page code, so a `canView()` that reads the session cannot open a page here);
+  page code, so a `canView()` that reads the session cannot open a page here. Of the original request only the
+  scheme and the `Host` header are carried over (1.0.2), so absolute links keep `https://`);
 - pages with "Show in search" off are not served;
 - the responses are the same for everyone. A request without a session cookie gets a publicly cacheable response;
   one with a session cookie gets `private` (since 1.0.1), and every response carries `Vary: Cookie` and

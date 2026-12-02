@@ -6,6 +6,16 @@ signature-stable within a major version.
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-02
+
+### Fixed
+
+- The `.md` "Source:" line, and every other absolute link built while rendering a page as the anonymous visitor
+  (`PageMarkdown::asAnonymousLive()`), read `http://` on an https site. A regression in 1.0.1: the fresh request
+  that keeps the visitor's session out of page code was "http" by default. It now takes over the original
+  request's scheme and `Host` header, nothing else (no session, no cookies). Without an original request (a queued
+  job, the CLI) Director's configured base URL applies as before. No configuration change needed.
+
 ## [1.0.1] - 2026-12-02
 
 Security release, from a code review and a live probe of a site running 1.0.0. See
@@ -80,6 +90,7 @@ First public release. The 0.x line was used privately; a project coming from it 
 
 - Commented-out code and features that were replaced or never used in 0.x.
 
-[Unreleased]: https://github.com/restruct/silverstripe-ai/compare/1.0.1...HEAD
+[Unreleased]: https://github.com/restruct/silverstripe-ai/compare/1.0.2...HEAD
+[1.0.2]: https://github.com/restruct/silverstripe-ai/compare/1.0.1...1.0.2
 [1.0.1]: https://github.com/restruct/silverstripe-ai/compare/1.0.0...1.0.1
 [1.0.0]: https://github.com/restruct/silverstripe-ai/releases/tag/1.0.0
