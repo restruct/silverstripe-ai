@@ -1,0 +1,129 @@
+# Usage log and budgets
+
+`Restruct\AI\Usage\AIUsageGuard` runs inside the [request boundary](provider-layer.md#every-call-passes-one-boundary),
+so every consumer is covered without opting in: the cap is checked before each call, and each call is logged after
+it.
+
+## The usage log
+
+Every call writes one `AIUsageLog` row:
+
+| Column | |
+|---|---|
+| `Feature` | the feature key (at most 100 characters) |
+| `Provider`, `Model` | the model the provider reported, or the requested one when no reply came |
+| `InputTokens`, `OutputTokens`, `CacheReadTokens`, `CacheWriteTokens` | normalised counts (see [AIResponse](provider-layer.md#airesponse)) |
+| `Status` | `ok`, `error`, `refused` (never sent: cap reached or a setup error), `truncated` (sent and billed, but cut off at the output limit) |
+| `ErrorClass` | the exception class on an error or refusal |
+| `DurationMs` | wall time |
+| `StopReason` | Anthropic `stop_reason` / OpenAI `finish_reason` |
+| `Retry` | the caller marked this call as a second attempt |
+| `RequestKey` | the caller's key (`sendRequest()`'s `request_key`, `withRequestKey()`), or NULL |
+
+No prompt or reply text, no member, no money. A row is never edited, and a failing log write never turns a good
+reply into an error (it is logged instead: as an error when the row counts toward a cap, since that spend is then
+invisible to the cap).
+
+A reply counts as truncated when its stop reason is in `truncated_stop_reasons` (default `max_tokens`,
+`model_context_window_exceeded`, `length`).
+
+## Features and caps
+
+The cap stops runaway or abusive use. It is in **estimated euros per calendar month** (site time):
+
+```yaml
+Restruct\AI\Usage\AIUsageGuard:
+  default_monthly_cap: null            # cap for features without their own; null = uncapped
+  features:
+    ticket_classification: { label: 'Ticket classification', monthly_cap: 25 }
+    summaries: { label: 'Summaries', monthly_cap: null }   # explicitly uncapped
+```
+
+A feature that is not listed still works and is logged; it falls under `default_monthly_cap`. The label is what the
+CMS report shows.
+
+When a feature is at or over its cap, the next call throws `AIBudgetExceededException` before sending, logs the
+refusal at error level (so a consumer's quiet fallback cannot hide it) and writes a `refused` row. Calls running at
+the same moment are not counted until they finish, so a cap can be overshot by their cost.
+
+A capped feature needs a readable usage log: before `dev/build` has created the table, a capped call throws
+`AIConfigurationException` instead of running uncounted.
+
+### Cap groups
+
+Features that together make one function (two calls behind one answer) can share one budget:
+
+```yaml
+Restruct\AI\Usage\AIUsageGuard:
+  features:
+    step_one: { label: 'Step one', cap_group: pipeline }
+    step_two: { label: 'Step two', cap_group: pipeline }
+  cap_groups:
+    pipeline: { label: 'Pipeline', monthly_cap: 50 }
+```
+
+Each member's spend counts toward the group's cap; a member's own `monthly_cap` is then ignored. A `cap_group` that
+names no defined group is ignored, so a typo leaves the feature on its own cap rather than uncapped.
+
+## The estimate
+
+The estimate prices the logged tokens with one list rate per model family, so it needs no upkeep when a single
+model's price changes:
+
+```yaml
+Restruct\AI\Usage\AIUsageGuard:
+  family_rates_per_mtok:              # [input, output] per million tokens, USD list price read as EUR
+    claude-haiku: [0.1, 0.5, 0.5, 2.5]
+    claude-haiku-4: [1, 5]
+    claude-sonnet: [2, 10]
+    claude-sonnet-4: [3, 15]
+    claude-opus: [5, 25]
+    claude-fable: [10, 50]
+    claude-mythos: [10, 50]
+    gpt-6-luna: [0.1, 0.5]
+  default_rate_per_mtok: [10, 50]     # a model no prefix matches: the highest rate, so it never under-counts
+  long_prompt_tokens: 100000
+```
+
+- Rows are keyed by model id prefix; the longest match wins (`claude-sonnet-4-...` takes the `claude-sonnet-4` row).
+- Cache reads cost 0.1x and cache writes 1.25x the input rate.
+- A row may carry a second pair, `[in, out, inLong, outLong]`, applied to a call whose prompt (input + cache read +
+  cache write tokens) exceeds `long_prompt_tokens`.
+- OpenAI models other than `gpt-6-luna` have no row and use `default_rate_per_mtok`: add a row for the model you
+  use, or the estimate runs high.
+
+There is no price feed: the rates are list prices copied by hand (2026-11). When a provider changes its prices,
+update the table in project config.
+
+**The estimate is not the invoice.** Bill from the provider's own figures: the providers report usage per API key,
+so give each site and each test environment its own key. The invoice for that key is also the check that the
+estimate still tracks reality.
+
+### Estimating in code
+
+| Method | Returns |
+|---|---|
+| `estimate($model, $input, $output, $cacheRead = 0, $cacheWrite = 0, $long = false)` | euros for token counts |
+| `estimateUsage($usage, $model = null)` | euros for one call's usage block (either provider, raw or normalised; `$model` defaults to its `model` key), with its own long-prompt test |
+| `rateFor($model, $long = false)` | `[input, output]` per million tokens |
+| `capFor($feature)`, `capGroupFor($feature)`, `spentThisMonth($feature)` | the cap in force, its group, and the estimated spend this month (group members included) |
+
+## Linking calls to your own records
+
+```php
+use Restruct\AI\Usage\AIUsageGuard;
+
+$result = AIUsageGuard::singleton()->withRequestKey('import-' . $batchID, function () use ($rows) {
+    # every usage row written in here (sent, failed or refused) gets RequestKey 'import-<id>'
+    return MyAnalyzer::singleton()->analyze(...);
+});
+```
+
+The previous key is restored afterwards, also on an exception, so nesting is safe. `currentRequestKey()` returns
+the key in force. Keys are cut to 64 characters (a SHA-256 hex digest fits).
+
+## The report
+
+`AIUsageReport::singleton()->rows($months = 12)` returns, per month and feature: calls, errors, refused calls,
+input/output/cache tokens, the models used, the estimated cost, the cap as configured now, the cap group, and
+whether the cap was hit that month. The CMS shows it above the raw log (see [CMS section](admin.md)).

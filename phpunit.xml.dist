@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    For a checkout of this module as the root project. silverstripe/cms (require-dev) needs the project's Page class
+    to boot, which the installer provides, so install that next to it first:
+        composer require --dev silverstripe/installer:^6 && vendor/bin/phpunit
+    Inside a site, run the tests from the project root with the project's own phpunit config instead:
+        vendor/bin/phpunit vendor/restruct/silverstripe-ai/tests
+    No coverage block: its syntax differs between PHPUnit 9 (Silverstripe 5) and 11 (Silverstripe 6).
+-->
+<phpunit bootstrap="vendor/silverstripe/framework/tests/bootstrap.php" colors="true">
+    <testsuites>
+        <testsuite name="silverstripe-ai">
+            <directory>tests</directory>
+        </testsuite>
+    </testsuites>
+</phpunit>

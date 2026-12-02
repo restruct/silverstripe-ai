@@ -1,0 +1,65 @@
+nl:
+  Restruct\AI\Admin\AIAdmin:
+    CAP_REACHED: bereikt
+    CAP_SHARED: 'gedeeld: {group}'
+    COL_CACHE: 'Cache gelezen / geschreven'
+    COL_CALLS: Aanroepen
+    COL_CAP: 'Limiet (€)'
+    COL_COST: 'Geschatte kosten (€)'
+    COL_ERRORS: Fouten
+    COL_FEATURE: Functie
+    COL_INPUT_TOKENS: Invoertokens
+    COL_MODELS: 'Model(len)'
+    COL_MONTH: Maand
+    COL_OUTPUT_TOKENS: Uitvoertokens
+    COL_REFUSED: Geweigerd
+    MENUTITLE: AI
+    SUMMARY_EMPTY: 'Geen AI-aanroepen gelogd in de afgelopen 12 maanden.'
+    SUMMARY_HEADING: 'Maandelijks gebruik'
+    SUMMARY_NOTE: 'geschatte kosten in euro tegen catalogusprijzen per modelfamilie; de factuur gaat uit van de eigen cijfers van de aanbieder'
+  Restruct\AI\Model\AIPrompt:
+    DEFAULT_BODY: 'Standaard (uit de code)'
+    EXCERPT_DEFAULT: '(standaard)'
+    HISTORY: Geschiedenis
+    HISTORY_REASON: Reden
+    HISTORY_SAVED: Opgeslagen
+    HISTORY_TEXT: Tekst
+    HISTORY_VERSION: Versie
+    IsOverriddenNice: 'Aangepast in CMS'
+    LastEdited: 'Laatst gewijzigd'
+    OVERRIDDEN_NO: 'nee (standaard)'
+    OVERRIDDEN_YES: 'ja'
+    PERMISSION_CATEGORY: AI
+    PERMISSION_EDIT: 'AI-prompts bewerken'
+    PLACEHOLDER_HELP: 'Plaatshouders zoals {example} worden ingevuld door de code die deze prompt gebruikt. Laat de tekst leeg om de standaardtekst hieronder te gebruiken.'
+    PLURALNAME: AI-prompts
+    PLURALS:
+      one: 'Eén AI-prompt'
+      other: '{count} AI-prompts'
+    SINGULARNAME: AI-prompt
+    db_Body: 'Prompt (aangepast)'
+    db_Key: Sleutel
+    db_Notes: 'Reden van deze wijziging'
+    db_Title: Titel
+  Restruct\AI\Model\AIUsageLog:
+    Created: Wanneer
+    PERMISSION_CATEGORY: AI
+    PERMISSION_VIEW: 'AI-gebruik en -kosten bekijken'
+    PLURALNAME: AI-aanroepen
+    PLURALS:
+      one: 'Eén AI-aanroep'
+      other: '{count} AI-aanroepen'
+    SINGULARNAME: AI-aanroep
+    db_CacheReadTokens: 'Cache gelezen'
+    db_CacheWriteTokens: 'Cache geschreven'
+    db_DurationMs: 'Duur (ms)'
+    db_ErrorClass: Fout
+    db_Feature: Functie
+    db_InputTokens: Invoertokens
+    db_Model: Model
+    db_OutputTokens: Uitvoertokens
+    db_Provider: Aanbieder
+    db_RequestKey: Verzoeksleutel
+    db_Retry: Herhaling
+    db_Status: Status
+    db_StopReason: Stopreden

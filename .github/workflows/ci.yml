@@ -1,0 +1,126 @@
+# Unit tests on the supported Silverstripe x PHP lines, with and without silverstripe/cms (the module only suggests
+# it: without it everything but the Markdown pages and /llms.txt must work, and those tests report as skipped).
+#
+# The module is tested the way a site uses it: a throwaway host project requires it from the checkout through a
+# path repository, and phpunit runs from that project's root with the framework's bootstrap.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: SS ${{ matrix.ss }} / PHP ${{ matrix.php }} / ${{ matrix.cms && 'with cms' || 'no cms' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # cms: the installer (the CMS recipe plus the project's Page and PageController, which silverstripe/cms
+          # needs to boot); no cms: the core recipe and the admin only
+          - { ss: '5.4', php: '8.2', cms: true,  installer: '~5.4.0', framework: '',       admin: '',     phpunit: '^9.6' }
+          - { ss: '5.4', php: '8.3', cms: true,  installer: '~5.4.0', framework: '',       admin: '',     phpunit: '^9.6' }
+          - { ss: '5.4', php: '8.3', cms: false, installer: '',       framework: '~5.4.0', admin: '^2.4', phpunit: '^9.6' }
+          - { ss: '6',   php: '8.3', cms: true,  installer: '^6',     framework: '',       admin: '',     phpunit: '^11.3' }
+          - { ss: '6',   php: '8.4', cms: true,  installer: '^6',     framework: '',       admin: '',     phpunit: '^11.3' }
+          - { ss: '6',   php: '8.4', cms: false, installer: '',       framework: '^6',     admin: '^3',   phpunit: '^11.3' }
+
+    services:
+      # MySQL rather than SQLite: one adapter on both SS lines, and the same database the module runs on in practice
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    # Silverstripe reads these from the environment; no .env file needed. SapphireTest creates its own temporary
+    # database per run, the name below is only the connection's default
+    env:
+      SS_ENVIRONMENT_TYPE: dev
+      SS_DATABASE_CLASS: MySQLDatabase
+      SS_DATABASE_SERVER: 127.0.0.1
+      SS_DATABASE_PORT: 3306
+      SS_DATABASE_USERNAME: root
+      SS_DATABASE_PASSWORD: root
+      SS_DATABASE_NAME: ss_ci
+
+    steps:
+      - name: Check out the module
+        uses: actions/checkout@v4
+        with:
+          path: module
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: intl, mbstring, pdo_mysql, mysqli, gd, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Create the host project
+        env:
+          INSTALLER: ${{ matrix.installer }}
+          FRAMEWORK: ${{ matrix.framework }}
+          ADMIN: ${{ matrix.admin }}
+          PHPUNIT: ${{ matrix.phpunit }}
+        run: |
+          mkdir host
+          # Written by PHP so each matrix cell only lists the packages it has
+          php -r '
+            $require = getenv("INSTALLER") !== ""
+              ? ["silverstripe/installer" => getenv("INSTALLER")]
+              : ["silverstripe/recipe-core" => getenv("FRAMEWORK"), "silverstripe/admin" => getenv("ADMIN")];
+            $require["restruct/silverstripe-ai"] = "*@dev";
+            $json = [
+              "name" => "ci/host",
+              "type" => "project",
+              "require" => $require,
+              "require-dev" => ["phpunit/phpunit" => getenv("PHPUNIT")],
+              # Symlinked: a copied path repository honours .gitattributes export-ignore and would leave out tests/
+              "repositories" => [["type" => "path", "url" => "../module", "options" => ["symlink" => true]]],
+              "minimum-stability" => "dev",
+              "prefer-stable" => true,
+              "config" => [
+                "allow-plugins" => [
+                  "composer/installers" => true,
+                  "silverstripe/recipe-plugin" => true,
+                  "silverstripe/vendor-plugin" => true,
+                ],
+                # Every Silverstripe 5.4 release carries advisories that have no 5.x fix; Composer would refuse to
+                # resolve the framework at all. A throwaway test host installs it anyway (a site decides for itself)
+                "audit" => ["block-insecure" => false],
+                "policy" => ["advisories" => ["block" => false]],
+              ],
+            ];
+            file_put_contents("host/composer.json", json_encode($json, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+          '
+          cat host/composer.json
+
+      - name: Install
+        working-directory: host
+        run: composer update --no-interaction --no-progress --prefer-dist
+
+      - name: Show versions
+        working-directory: host
+        run: composer show | grep -E '^(silverstripe/(framework|admin|cms|versioned)|symbiote/|phpunit/phpunit|restruct/)'
+
+      - name: Run tests
+        working-directory: host
+        run: vendor/bin/phpunit --bootstrap vendor/silverstripe/framework/tests/bootstrap.php vendor/restruct/silverstripe-ai/tests

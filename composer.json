@@ -1,0 +1,68 @@
+{
+    "name": "restruct/silverstripe-ai",
+    "description": "AI provider layer for Silverstripe (Anthropic and OpenAI): 'auto' model resolution, a token usage log per call, estimated cost and a monthly cap per feature, CMS-editable prompts with history, variant comparison, a queued-job base; Markdown pages and llms.txt when silverstripe/cms is installed",
+    "type": "silverstripe-vendormodule",
+    "license": "MIT",
+    "keywords": [
+        "silverstripe",
+        "silverstripe-module",
+        "ai",
+        "llm",
+        "anthropic",
+        "claude",
+        "openai",
+        "prompts",
+        "token-usage",
+        "markdown",
+        "llms.txt"
+    ],
+    "homepage": "https://github.com/restruct/silverstripe-ai",
+    "authors": [
+        {
+            "name": "Restruct",
+            "email": "dev@restruct.nl",
+            "homepage": "https://restruct.nl"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/restruct/silverstripe-ai/issues",
+        "source": "https://github.com/restruct/silverstripe-ai",
+        "docs": "https://github.com/restruct/silverstripe-ai/tree/main/docs/en",
+        "security": "https://github.com/restruct/silverstripe-ai/security/policy"
+    },
+    "require": {
+        "php": "^8.2",
+        "silverstripe/framework": "^5.4 || ^6",
+        "silverstripe/admin": "^2 || ^3",
+        "symbiote/silverstripe-queuedjobs": "^5 || ^6",
+        "guzzlehttp/guzzle": "^7.5",
+        "silverstripe/versioned": "^2 || ^3",
+        "league/html-to-markdown": "^5.1"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^9.6 || ^11.3",
+        "silverstripe/cms": "^5 || ^6",
+        "silverstripe/siteconfig": "^5 || ^6"
+    },
+    "suggest": {
+        "silverstripe/cms": "Markdown variants of published pages (<page>.md) and /llms.txt",
+        "silverstripe/siteconfig": "site title and tagline in /llms.txt (comes with silverstripe/cms)"
+    },
+    "autoload": {
+        "psr-4": {
+            "Restruct\\AI\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Restruct\\AI\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "branch-alias": {
+            "dev-main": "1.x-dev"
+        }
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true
+}

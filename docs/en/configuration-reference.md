@@ -1,0 +1,129 @@
+# Configuration reference
+
+Every config key of this package, with its default. Generated from the classes' `private static` properties
+(read by reflection, 2026-12-01) and checked against the code; ORM statics (`db`, `indexes`, ...) are left out.
+Lists merge by appending, so a project's list entries are added after the defaults.
+
+## `Restruct\AI\AISettings`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `env_enabled` | `[AI_INTEGRATION_ENABLED]` | env vars that switch AI on (first non-empty value, truthy) |
+| `env_keys` | `{anthropic: [AI_INTEGRATION_ANTHROPIC_KEY], openai: [AI_INTEGRATION_OPENAI_KEY]}` | provider-specific key env vars |
+| `env_generic_key` | `[AI_INTEGRATION_API_KEY]` | key env vars for any provider, checked after the provider-specific ones |
+| `anthropic_fallback_model` | `claude-sonnet-5-5` | model used when `auto` resolution fails |
+| `http_timeout` | `60` | seconds per request |
+| `http_connect_timeout` | `10` | seconds to connect |
+
+## `Restruct\AI\Provider\AIContentAnalyzer` (per subclass)
+
+| Key | Default | Meaning |
+|---|---|---|
+| `default_provider` | `anthropic` | provider when a call names none |
+| `anthropic_model` | `auto` | `auto` (newest Sonnet), `auto:<family>` or a model id |
+| `openai_model` | `gpt-6-luna` | OpenAI model id |
+| `max_tokens` | `4096` | output budget; OpenAI: sent as `max_completion_tokens` |
+| `temperature` | `null` | null = not sent |
+| `ai_feature` | `null` | usage/cap key; null = the class name |
+| `comparison_variants` | `[]` | variants `compareVariants()` runs when given none; empty = one per available provider |
+| `comparison_feature_suffix` | `.compare` | appended to the feature key for comparison calls |
+
+A class that uses `AIProviderTrait` directly reads the same keys from its own config when it uses `callProvider()`;
+`ai_feature` applies to every call.
+
+## `Restruct\AI\Usage\AIUsageGuard`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `default_monthly_cap` | `null` | cap (estimated EUR per month) for features without their own; null = uncapped |
+| `features` | `[]` | `key => {label, monthly_cap, cap_group}` |
+| `cap_groups` | `[]` | `group => {label, monthly_cap}`; members share one cap |
+| `family_rates_per_mtok` | `claude-haiku: [0.1, 0.5, 0.5, 2.5]`, `claude-haiku-4: [1, 5]`, `claude-sonnet: [2, 10]`, `claude-sonnet-4: [3, 15]`, `claude-opus: [5, 25]`, `claude-fable: [10, 50]`, `claude-mythos: [10, 50]`, `gpt-6-luna: [0.1, 0.5]` | `[input, output]` (optionally `+ [inputLong, outputLong]`) per million tokens, by model id prefix, longest match wins |
+| `default_rate_per_mtok` | `[10, 50]` | rate for a model no prefix matches |
+| `long_prompt_tokens` | `100000` | prompt size (input + cache tokens of one call) above which a row's long-prompt pair applies |
+| `truncated_stop_reasons` | `[max_tokens, model_context_window_exceeded, length]` | stop reasons logged as `truncated` |
+
+## `Restruct\AI\Prompt\PromptRegistry`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `prompts` | `[]` | `key => {title, body}` |
+| `providers` | `[]` | Injector service names of `PromptProvider` classes |
+
+## `Restruct\AI\Job\AbstractAIJob` (per subclass)
+
+| Key | Default | Meaning |
+|---|---|---|
+| `job_type` | `'2'` | QueuedJob type: `'1'` IMMEDIATE, `'2'` QUEUED, `'3'` LARGE |
+
+## `Restruct\AI\Dev\CliBootstrap`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `boot_hooks` | `[]` | `name => class` of `CliBootHook` implementations, called after boot and before a `bin/` script's task; set a name to `null` to remove one |
+
+## `Restruct\AI\Admin\AIAdmin`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `url_segment` | `ai` | |
+| `menu_title` | `AI` | |
+| `menu_icon_class` | `font-icon-chart-line` | |
+| `managed_models` | `[AIUsageLog, AIPrompt]` | tabs; modules append their own |
+| `view_permission_codes` | `[AI_VIEW_USAGE, AI_EDIT_PROMPTS]` | any of these opens the section |
+| `required_permission_codes` | `AI_VIEW_USAGE` | the code the menu and permission UI show |
+
+## `Restruct\AI\Control\MarkdownMiddleware`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | `false` | serve `<page>.md` and `/llms.txt` |
+| `max_age` | `3600` | public cache max-age of those responses, seconds |
+| `excluded_prefixes` | `[admin, dev, assets, resources, _resources, Security]` | first URL segments never handled |
+
+## `Restruct\AI\Markdown\PageMarkdown`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `excluded_classes` | `[RedirectorPage, VirtualPage, ErrorPage]` | page classes (and subclasses) never served or listed |
+| `llms_cache_seconds` | `3600` | how long a built `/llms.txt` is served |
+| `llms_max_pages` | `500` | most pages listed in `/llms.txt` |
+| `advertise` | `true` | add the `<link rel="alternate">` tag and `Link` header (only while the middleware is enabled) |
+| `ignore_selectors` | `['[data-ai-ignore]', '[v-if]', '[v-else-if]', '[v-else]', '[v-for]', '[v-cloak]', '[v-show]']` | elements dropped before conversion: simple CSS or XPath |
+
+## `Restruct\AI\Markdown\HtmlToMarkdown`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `remove_nodes` | `script style noscript iframe form button svg template` | elements dropped with their content (space-separated) |
+
+## Environment variables
+
+| Name | Meaning |
+|---|---|
+| `AI_INTEGRATION_ENABLED` | truthy = AI on |
+| `AI_INTEGRATION_ANTHROPIC_KEY` | Anthropic key |
+| `AI_INTEGRATION_OPENAI_KEY` | OpenAI key |
+| `AI_INTEGRATION_API_KEY` | key for any provider without its own |
+
+The names are config (`AISettings`, above).
+
+## Caches
+
+| Service | Holds |
+|---|---|
+| `Psr\SimpleCache\CacheInterface.aiModelResolution` | resolved `auto` models and temperature-averse models, a day each |
+| `Psr\SimpleCache\CacheInterface.aiMarkdown` | the built `/llms.txt` |
+
+## Config fragments
+
+`silverstripe-ai` (caches), `silverstripe-ai-markdown-pages` (the `.md` advertising extensions; needs the CMS),
+`silverstripe-ai-middleware` (the middleware; needs the CMS). Order project config after them with
+`After: '#silverstripe-ai'` (etc.) when your config module is not `app`.
+
+## Permissions
+
+| Code | Name |
+|---|---|
+| `AI_VIEW_USAGE` | View AI usage and cost |
+| `AI_EDIT_PROMPTS` | Edit AI prompts |

@@ -1,0 +1,65 @@
+en:
+  Restruct\AI\Admin\AIAdmin:
+    CAP_REACHED: reached
+    CAP_SHARED: 'shared: {group}'
+    COL_CACHE: 'Cache read / write'
+    COL_CALLS: Calls
+    COL_CAP: 'Cap (€)'
+    COL_COST: 'Estimated cost (€)'
+    COL_ERRORS: Errors
+    COL_FEATURE: Feature
+    COL_INPUT_TOKENS: 'Input tokens'
+    COL_MODELS: 'Model(s)'
+    COL_MONTH: Month
+    COL_OUTPUT_TOKENS: 'Output tokens'
+    COL_REFUSED: Refused
+    MENUTITLE: AI
+    SUMMARY_EMPTY: 'No AI calls logged in the last 12 months.'
+    SUMMARY_HEADING: 'Monthly usage'
+    SUMMARY_NOTE: 'estimated cost in euros at list prices per model family; the invoice uses the provider''s own figures'
+  Restruct\AI\Model\AIPrompt:
+    DEFAULT_BODY: 'Default (from code)'
+    EXCERPT_DEFAULT: '(default)'
+    HISTORY: History
+    HISTORY_REASON: Reason
+    HISTORY_SAVED: Saved
+    HISTORY_TEXT: Text
+    HISTORY_VERSION: Version
+    IsOverriddenNice: 'Edited in CMS'
+    LastEdited: 'Last changed'
+    OVERRIDDEN_NO: 'no (default)'
+    OVERRIDDEN_YES: 'yes'
+    PERMISSION_CATEGORY: AI
+    PERMISSION_EDIT: 'Edit AI prompts'
+    PLACEHOLDER_HELP: 'Placeholders like {example} are filled in by the code that uses this prompt. Leave the text empty to use the default below.'
+    PLURALNAME: 'AI prompts'
+    PLURALS:
+      one: 'An AI prompt'
+      other: '{count} AI prompts'
+    SINGULARNAME: 'AI prompt'
+    db_Body: 'Prompt (override)'
+    db_Key: Key
+    db_Notes: 'Reason for this change'
+    db_Title: Title
+  Restruct\AI\Model\AIUsageLog:
+    Created: When
+    PERMISSION_CATEGORY: AI
+    PERMISSION_VIEW: 'View AI usage and cost'
+    PLURALNAME: 'AI calls'
+    PLURALS:
+      one: 'An AI call'
+      other: '{count} AI calls'
+    SINGULARNAME: 'AI call'
+    db_CacheReadTokens: 'Cache read'
+    db_CacheWriteTokens: 'Cache write'
+    db_DurationMs: 'Duration (ms)'
+    db_ErrorClass: Error
+    db_Feature: Feature
+    db_InputTokens: 'Input tokens'
+    db_Model: Model
+    db_OutputTokens: 'Output tokens'
+    db_Provider: Provider
+    db_RequestKey: 'Request key'
+    db_Retry: Retry
+    db_Status: Status
+    db_StopReason: 'Stop reason'

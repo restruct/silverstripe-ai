@@ -1,0 +1,51 @@
+---
+Name: silverstripe-ai
+---
+SilverStripe\Core\Injector\Injector:
+  # Backs the 'auto' Anthropic-model resolution (AIProviderTrait::resolveAnthropicModel) and the
+  # temperature-averse model memo (anthropicMessagesRequest): successful lookups are cached for a day.
+  # Projects that carried their own copy of this definition can drop it.
+  Psr\SimpleCache\CacheInterface.aiModelResolution:
+    factory: SilverStripe\Core\Cache\CacheFactory
+    constructor:
+      namespace: 'aiModelResolution'
+  # The /llms.txt body, rebuilt at most once per PageMarkdown.llms_cache_seconds (PageMarkdown::llmsTxt)
+  Psr\SimpleCache\CacheInterface.aiMarkdown:
+    factory: SilverStripe\Core\Cache\CacheFactory
+    constructor:
+      namespace: 'aiMarkdown'
+      defaultLifetime: 86400
+---
+Name: silverstripe-ai-markdown-pages
+# The Markdown/llms.txt part needs silverstripe/cms (a suggest, not a require: a site without the CMS, e.g. an
+# app on framework + admin only, gets the provider layer without pages it does not have)
+Only:
+  classexists: 'SilverStripe\CMS\Model\SiteTree'
+---
+# <link rel="alternate" type="text/markdown"> + Link header pointing each eligible page at its .md;
+# inert unless MarkdownMiddleware.enabled (PageMarkdown.advertise: false opts out)
+SilverStripe\CMS\Model\SiteTree:
+  extensions:
+    - Restruct\AI\Markdown\MarkdownAlternateExtension
+SilverStripe\CMS\Controllers\ContentController:
+  extensions:
+    - Restruct\AI\Markdown\MarkdownAlternateControllerExtension
+---
+Name: silverstripe-ai-middleware
+# Without this the fragment's position is arbitrary: on SS6 it landed FIRST, before AllowedHosts, Session,
+# HTTPCacheControl and BasicAuth, so a basic-auth protected site served every page as .md (verifier,
+# 2026-11-03). After these two the request has passed every core check a page request passes.
+After:
+  - '#requestprocessors'
+  - '#coresecurity'
+# Pages only exist with silverstripe/cms; without it there is nothing to serve as .md
+Only:
+  classexists: 'SilverStripe\CMS\Model\SiteTree'
+---
+SilverStripe\Core\Injector\Injector:
+  SilverStripe\Control\Director:
+    properties:
+      Middlewares:
+        # <page-url>.md and /llms.txt (Restruct\AI\Markdown\PageMarkdown); registered always, but answers
+        # only when Restruct\AI\Control\MarkdownMiddleware.enabled: true (default false)
+        AIMarkdownMiddleware: '%$Restruct\AI\Control\MarkdownMiddleware'
