@@ -10,7 +10,8 @@ Lists merge by appending, so a project's list entries are added after the defaul
 |---|---|---|
 | `env_enabled` | `[AI_INTEGRATION_ENABLED]` | env vars that switch AI on (first non-empty value, truthy) |
 | `env_keys` | `{anthropic: [AI_INTEGRATION_ANTHROPIC_KEY], openai: [AI_INTEGRATION_OPENAI_KEY]}` | provider-specific key env vars |
-| `env_generic_key` | `[AI_INTEGRATION_API_KEY]` | key env vars for any provider, checked after the provider-specific ones |
+| `env_generic_key` | `[AI_INTEGRATION_API_KEY]` | key env vars used for a provider without a specific key, and only for the provider the key belongs to (see `generic_key_provider`) |
+| `generic_key_provider` | `null` | provider the generic key belongs to; null = told from the key (`sk-ant-` Anthropic, other `sk-` OpenAI; an unrecognised key works for any provider). Since 1.0.1 |
 | `anthropic_fallback_model` | `claude-sonnet-5-5` | model used when `auto` resolution fails |
 | `http_timeout` | `60` | seconds per request |
 | `http_connect_timeout` | `10` | seconds to connect |
@@ -36,8 +37,11 @@ A class that uses `AIProviderTrait` directly reads the same keys from its own co
 | Key | Default | Meaning |
 |---|---|---|
 | `default_monthly_cap` | `null` | cap (estimated EUR per month) for features without their own; null = uncapped |
-| `features` | `[]` | `key => {label, monthly_cap, cap_group}` |
-| `cap_groups` | `[]` | `group => {label, monthly_cap}`; members share one cap |
+| `features` | `[]` | `key => {label, monthly_cap, daily_cap, cap_group}` |
+| `cap_groups` | `[]` | `group => {label, monthly_cap, daily_cap}`; members share one cap |
+| `default_daily_cap_fraction` | `0.1` | daily cap of a capped feature or group without its own `daily_cap`: this fraction of its monthly cap; null or 0 = none. `daily_cap: null` on a feature or group switches it off there. Since 1.0.1 |
+| `alert_thresholds` | `[0.5, 0.8]` | fractions of a cap (monthly and daily) at which one log line is written when spend crosses them; the last at error level, the others at warning; empty = none. Since 1.0.1 |
+| `refusal_error_interval` | `3600` | a cap refusal is logged at error level once per this many seconds per feature, the rest at info; 0 = every refusal at error level. Since 1.0.1 |
 | `family_rates_per_mtok` | `claude-haiku: [0.1, 0.5, 0.5, 2.5]`, `claude-haiku-4: [1, 5]`, `claude-sonnet: [2, 10]`, `claude-sonnet-4: [3, 15]`, `claude-opus: [5, 25]`, `claude-fable: [10, 50]`, `claude-mythos: [10, 50]`, `gpt-6-luna: [0.1, 0.5]` | `[input, output]` (optionally `+ [inputLong, outputLong]`) per million tokens, by model id prefix, longest match wins |
 | `default_rate_per_mtok` | `[10, 50]` | rate for a model no prefix matches |
 | `long_prompt_tokens` | `100000` | prompt size (input + cache tokens of one call) above which a row's long-prompt pair applies |
@@ -104,7 +108,7 @@ A class that uses `AIProviderTrait` directly reads the same keys from its own co
 | `AI_INTEGRATION_ENABLED` | truthy = AI on |
 | `AI_INTEGRATION_ANTHROPIC_KEY` | Anthropic key |
 | `AI_INTEGRATION_OPENAI_KEY` | OpenAI key |
-| `AI_INTEGRATION_API_KEY` | key for any provider without its own |
+| `AI_INTEGRATION_API_KEY` | key for a provider without its own, only the provider it belongs to (`generic_key_provider`, else its prefix) |
 
 The names are config (`AISettings`, above).
 

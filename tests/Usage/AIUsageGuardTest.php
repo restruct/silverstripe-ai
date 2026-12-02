@@ -35,6 +35,10 @@ class AIUsageGuardTest extends SapphireTest
             'claude-test-model' => [2, 10],
         ]);
         DBDatetime::set_mock_now('2026-11-15 12:00:00');
+        # 1.0.1: these tests are about the MONTHLY cap, which they use up within one (mocked) day. The daily cap and
+        # the threshold alerts that 1.0.1 adds by default would refuse or log first; AIUsageDailyCapTest covers them
+        AIUsageGuard::config()->set('default_daily_cap_fraction', null);
+        AIUsageGuard::config()->set('alert_thresholds', []);
     }
 
     protected function tearDown(): void

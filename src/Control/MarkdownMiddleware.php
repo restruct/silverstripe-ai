@@ -3,8 +3,10 @@
 namespace Restruct\AI\Control;
 
 use Restruct\AI\Markdown\PageMarkdown;
+use SilverStripe\Control\Cookie;
 use SilverStripe\Control\HTTPRequest;
 use SilverStripe\Control\HTTPResponse;
+use SilverStripe\Control\Session;
 use SilverStripe\Control\Middleware\HTTPCacheControlMiddleware;
 use SilverStripe\Control\Middleware\HTTPMiddleware;
 use SilverStripe\Core\Config\Configurable;
@@ -48,7 +50,7 @@ class MarkdownMiddleware implements HTTPMiddleware
         }
 
         if ($extension === 'txt' && $url === 'llms') {
-            return $this->respond(PageMarkdown::singleton()->llmsTxt(), 'text/plain; charset=utf-8');
+            return $this->respond(PageMarkdown::singleton()->llmsTxt(), 'text/plain; charset=utf-8', $request);
         }
 
         $firstSegment = explode('/', $url)[0];
@@ -56,7 +58,7 @@ class MarkdownMiddleware implements HTTPMiddleware
             $markdown = PageMarkdown::singleton();
             $page = $markdown->findPage($url);
             if ($page) {
-                return $this->respond($markdown->markdownFor($page), 'text/markdown; charset=utf-8');
+                return $this->respond($markdown->markdownFor($page), 'text/markdown; charset=utf-8', $request);
             }
             if ($markdown->livePageExists($url)) {
                 $response = HTTPResponse::create('Not found', 404);
@@ -68,16 +70,54 @@ class MarkdownMiddleware implements HTTPMiddleware
         return $delegate($request);
     }
 
-    private function respond(string $body, string $type): HTTPResponse
+    private function respond(string $body, string $type, ?HTTPRequest $request = null): HTTPResponse
     {
-        # Forced: framework config starts every request 'disabled' at forcing level 3, which an unforced
-        # publicCache() (level 1) cannot lift. Safe here: the body is the ANONYMOUS view, identical for everyone.
-        # An error response still wins (augmentState disables cache at the higher error level).
-        HTTPCacheControlMiddleware::singleton()->publicCache(true)->setMaxAge((int) static::config()->get('max_age'));
+        $cache = HTTPCacheControlMiddleware::singleton();
+        if ($request !== null && $this->hasSessionCookie($request)) {
+            # 1.0.1 (security review 2026-12-02, M3): a request with a session cookie is never stored by a shared
+            # cache. The body is built as the anonymous view whoever asks (PageMarkdown::asAnonymousLive()), but
+            # project page code can still reach a session in ways this module cannot see, so only a cookie-less
+            # request (nothing that could vary) may produce a publicly cacheable response
+            $cache->privateCache(true)->setMaxAge((int) static::config()->get('max_age'));
+        } else {
+            # Forced: framework config starts every request 'disabled' at forcing level 3, which an unforced
+            # publicCache() (level 1) cannot lift. Safe here: the body is the ANONYMOUS view, identical for everyone.
+            # An error response still wins (augmentState disables cache at the higher error level).
+            $cache->publicCache(true)->setMaxAge((int) static::config()->get('max_age'));
+        }
+        # A shared cache keys the stored copy on the Cookie header too, so a copy made for a cookie-less request is
+        # never handed to one with a session, nor the other way round
+        $cache->addVary('Cookie');
         $response = HTTPResponse::create($body, 200);
         $response->addHeader('Content-Type', $type);
         # The .md variant is a copy of the page, not a page of its own
         $response->addHeader('X-Robots-Tag', 'noindex');
         return $response;
+    }
+
+    /**
+     * Whether the request carries a session cookie: the PHP session name or the framework's secure session
+     * cookie name (Session.cookie_name_secure), from the cookie jar (where Session itself looks) or the Cookie
+     * header.
+     */
+    protected function hasSessionCookie(HTTPRequest $request): bool
+    {
+        $names = array_values(array_unique(array_filter([session_name(), 'PHPSESSID', (string) Session::config()->get('cookie_name_secure')])));
+        foreach ($names as $name) {
+            if ((string) Cookie::get($name) !== '') {
+                return true;
+            }
+        }
+        $header = (string) $request->getHeader('Cookie');
+        if ($header === '') {
+            return false;
+        }
+        foreach (explode(';', $header) as $pair) {
+            $name = trim(explode('=', $pair, 2)[0]);
+            if ($name !== '' && in_array($name, $names, true)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

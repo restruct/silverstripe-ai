@@ -15,6 +15,12 @@ What the module does with keys, prompts, replies and money, and what a site owne
   chains.
 - Give each site and each environment its own key. A leaked key is then one site's problem, and the provider's
   usage report per key is the real cost per site.
+- A provider-specific key (`AI_INTEGRATION_ANTHROPIC_KEY`, `AI_INTEGRATION_OPENAI_KEY`) always wins. The generic
+  `AI_INTEGRATION_API_KEY` is sent only to the provider it belongs to: the one named in
+  `AISettings.generic_key_provider`, else the one its prefix says (`sk-ant-` Anthropic, any other `sk-` OpenAI). A
+  key that is neither named nor recognisable is used for any provider. Before 1.0.1 a site that set only the
+  generic key and used both providers sent one vendor's key to the other on every call. With two providers, set
+  both specific keys.
 
 ## Prompts and replies are not logged
 
@@ -39,8 +45,14 @@ therefore cannot fail a whole call, and no object can smuggle its own JSON into 
 
 ## Budgets fail closed
 
-- A feature over its monthly cap is refused before anything is sent (`AIBudgetExceededException`), and the refusal
-  is logged at error level and written to the usage log.
+- A feature over its monthly cap, or over its daily cap (by default a tenth of the monthly one, since 1.0.1), is
+  refused before anything is sent (`AIBudgetExceededException`), and the refusal is written to the usage log. The
+  daily cap limits what one abusive client can cost in a day, and turns "off until next month" into "off until
+  tomorrow".
+- The first refusal of a feature per `refusal_error_interval` (an hour) is logged at error level, later ones at
+  info level, so an error tracker is not flooded while the cap holds (each refusal still has its usage row).
+- When spend crosses 50% and 80% of a cap (`alert_thresholds`), one line is logged (warning, then error), once per
+  period: the warning comes before the refusal, not with it.
 - A capped feature whose usage cannot be counted (the log table is missing or unreadable) is refused too
   (`AIConfigurationException`), rather than running uncounted.
 - A feature key that does not fit the log column (over 100 characters, or empty) is refused, because its spend
@@ -58,9 +70,12 @@ Installing the module opens none. The Markdown pages and `/llms.txt` are off unt
 set. When on:
 
 - only content an anonymous visitor may see on the live stage is served, whoever asks (checks run as no member, on
-  the live stage);
+  the live stage, with a fresh request and an empty session: since 1.0.1 the visitor's own session never reaches
+  page code, so a `canView()` that reads the session cannot open a page here);
 - pages with "Show in search" off are not served;
-- the responses are the same for everyone, so they are publicly cacheable, and they carry `X-Robots-Tag: noindex`;
+- the responses are the same for everyone. A request without a session cookie gets a publicly cacheable response;
+  one with a session cookie gets `private` (since 1.0.1), and every response carries `Vary: Cookie` and
+  `X-Robots-Tag: noindex`;
 - the middleware runs after the framework's core security middlewares, so basic auth and allowed-hosts checks
   apply to `.md` requests as to pages.
 

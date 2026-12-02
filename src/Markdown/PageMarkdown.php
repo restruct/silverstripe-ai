@@ -492,24 +492,41 @@ class PageMarkdown
      *
      * Public so other consumers of page content (the site search indexer, which runs in a queued job) read pages
      * under exactly the same conditions as the .md output, instead of keeping a copy of this setup.
+     *
+     * The controller carries a FRESH request with an EMPTY session, also registered as the Injector's HTTPRequest
+     * while $fn runs: never the visitor's own request. Until 1.0.1 it was the Injector's request, i.e. the visitor's
+     * real session, so a canView() that reads the session (a page visible to one logged-in customer through data in
+     * the session, not through a Member) said yes to that visitor, and the .md / llms.txt response, publicly
+     * cacheable, carried a page an anonymous visitor may not see (security review 2026-12-02, M3).
      */
     public function asAnonymousLive(callable $fn): mixed
     {
         return Versioned::withVersionedMode(function () use ($fn) {
             Versioned::set_stage(Versioned::LIVE);
             $controller = ContentController::create();
-            $request = Injector::inst()->has(HTTPRequest::class)
-                ? Injector::inst()->get(HTTPRequest::class)
-                : new HTTPRequest('GET', '/');
-            if (!$request->hasSession()) {
-                $request->setSession(new Session([]));
-            }
+            # $request = Injector::inst()->has(HTTPRequest::class)
+            #     ? Injector::inst()->get(HTTPRequest::class)
+            #     : new HTTPRequest('GET', '/');
+            # if (!$request->hasSession()) {
+            #     $request->setSession(new Session([]));
+            # }
+            $request = new HTTPRequest('GET', '/');
+            $request->setSession(new Session([]));
+            # Code that asks the Injector for "the" request (instead of Controller::curr()) gets the same blank one
+            $injector = Injector::inst();
+            $previous = $injector->has(HTTPRequest::class) ? $injector->get(HTTPRequest::class) : null;
+            $injector->registerService($request, HTTPRequest::class);
             $controller->setRequest($request);
             $controller->pushCurrent();
             try {
                 return Member::actAs(null, $fn);
             } finally {
                 $controller->popCurrent();
+                if ($previous !== null) {
+                    $injector->registerService($previous, HTTPRequest::class);
+                } else {
+                    $injector->unregisterNamedObject(HTTPRequest::class);
+                }
             }
         });
     }

@@ -24,8 +24,12 @@ use SilverStripe\ORM\Queries\SQLSelect;
  * One list rate per model family (USD list price read as EUR), so it is close to the invoice but not equal to it,
  * and needs no upkeep when a single model's price changes (2026-11-11/12).
  *
- * @api assertWithinBudget(), record(), estimate(), estimateUsage(), withRequestKey(), capFor(), spentThisMonth(),
- *      and the features / cap_groups / rate config
+ * Since 1.0.1 (security review 2026-12-02, M1) also a DAILY cap under each monthly one, so one scripted client can
+ * cost at most a day's share and switch a feature off until tomorrow instead of until next month; and a log line
+ * when spend crosses alert_thresholds of a cap, so the first warning comes long before the refusal.
+ *
+ * @api assertWithinBudget(), record(), estimate(), estimateUsage(), withRequestKey(), capFor(), dailyCapFor(),
+ *      spentThisMonth(), spentToday(), and the features / cap_groups / rate / daily cap / alert config
  */
 class AIUsageGuard
 {
@@ -63,6 +67,33 @@ class AIUsageGuard
      * (2026-11-24).
      */
     private static array $cap_groups = [];
+
+    /**
+     * Daily cap of a feature or cap group that sets no daily_cap of its own: this fraction of its monthly cap
+     * (0.1 = a tenth, so a cap cannot be emptied in less than ten days). null or 0 = no daily cap unless one is set.
+     * A daily_cap key on the feature or group always wins; daily_cap: null there switches it off for that one.
+     * Since 1.0.1 (security review 2026-12-02, M1: the monthly cap was the only brake, and one client could empty it
+     * in two days and so switch the feature off for everyone for the rest of the month).
+     */
+    private static ?float $default_daily_cap_fraction = 0.1;
+
+    /**
+     * Fractions of a cap (monthly and daily) at which one log line is written when spend crosses them: the call
+     * whose own cost carries the spend over the line logs it, so it is written once per period, not per request.
+     * Below the last threshold at warning level, the last one at error level (that is the one an error tracker or
+     * mail handler picks up). Empty = no alerts. Since 1.0.1 (M1: before, the first log line was the refusal).
+     *
+     * @var float[]
+     */
+    private static array $alert_thresholds = [0.5, 0.8];
+
+    /**
+     * A cap refusal is logged at error level at most once per this many seconds per feature (the first refusal);
+     * the ones after it at info level. Every refusal still writes its usage row (the evidence). Since 1.0.1
+     * (security review 2026-12-02, L2: over the cap, every further request wrote an error, which floods an error
+     * tracker exactly when the first alert matters). 0 = every refusal at error level, as in 1.0.0.
+     */
+    private static int $refusal_error_interval = 3600;
 
     /**
      * [input, output] list rate per MILLION tokens, keyed by model id prefix (longest match wins): one row per
@@ -131,6 +162,21 @@ class AIUsageGuard
             ));
             $this->refuse($feature, $provider, $model, $e);
         }
+
+        # The daily cap (1.0.1, M1): checked after the monthly one, so a month that is used up still says so
+        $daily = $this->dailyCapFor($feature);
+        if ($daily !== null) {
+            $today = $this->spentToday($feature);
+            if ($today >= $daily) {
+                $e = new AIBudgetExceededException(sprintf(
+                    "AI feature '%s' reached its daily cap (estimated EUR %.2f of %.2f today)",
+                    $feature,
+                    $today,
+                    $daily
+                ));
+                $this->refuse($feature, $provider, $model, $e);
+            }
+        }
     }
 
     /**
@@ -167,7 +213,8 @@ class AIUsageGuard
         # input is priced as a cache read, as for Anthropic (whose input_tokens already excludes it)
         # That mapping lives in AIResponse::normaliseUsage(): one place for the log and for callers
         $normalised = AIResponse::normaliseUsage($usage);
-        $this->write($this->capFor($feature) !== null, [
+        $capped = $this->capFor($feature) !== null || $this->dailyCapFor($feature) !== null;
+        $written = $this->write($capped, [
             'Feature' => $feature,
             'Provider' => $provider,
             'Model' => $model,
@@ -186,6 +233,9 @@ class AIUsageGuard
             # Set only inside withRequestKey() (sendRequest()'s request_key); NULL otherwise, as on rows before 2026-12-01
             'RequestKey' => $this->requestKey,
         ]);
+        if ($written && $capped) {
+            $this->alertOnThresholds($feature, $this->estimateUsage($usage, $model));
+        }
     }
 
     /**
@@ -233,6 +283,31 @@ class AIUsageGuard
             $cap = static::config()->get('default_monthly_cap');
         }
         return $cap === null || $cap === '' ? null : (float) $cap;
+    }
+
+    /**
+     * The daily cap of a feature (its cap group's, when it has one), in estimated euros per calendar day; null =
+     * none. An explicit daily_cap on the group or feature wins (null there = none); otherwise the monthly cap times
+     * default_daily_cap_fraction. Since 1.0.1.
+     *
+     * @api
+     */
+    public function dailyCapFor(string $feature): ?float
+    {
+        $group = $this->capGroupFor($feature);
+        $def = $group !== null
+            ? (array) (((array) static::config()->get('cap_groups'))[$group] ?? [])
+            : (array) (((array) static::config()->get('features'))[$feature] ?? []);
+        if (array_key_exists('daily_cap', $def)) {
+            $cap = $def['daily_cap'];
+            return $cap === null || $cap === '' ? null : (float) $cap;
+        }
+        $monthly = $this->capFor($feature);
+        $fraction = (float) (static::config()->get('default_daily_cap_fraction') ?? 0);
+        if ($monthly === null || $fraction <= 0) {
+            return null;
+        }
+        return $monthly * $fraction;
     }
 
     /**
@@ -348,7 +423,24 @@ class AIUsageGuard
      */
     public function spentThisMonth(string $feature): float
     {
-        $monthStart = date('Y-m-01 00:00:00', DBDatetime::now()->getTimestamp());
+        return $this->spentSince($feature, date('Y-m-01 00:00:00', DBDatetime::now()->getTimestamp()));
+    }
+
+    /**
+     * Estimated spend in euros on a feature (and its cap group) since midnight, site time. Since 1.0.1.
+     *
+     * @api
+     */
+    public function spentToday(string $feature): float
+    {
+        return $this->spentSince($feature, date('Y-m-d 00:00:00', DBDatetime::now()->getTimestamp()));
+    }
+
+    /**
+     * Estimated spend in euros on a feature and its cap group since $start ('Y-m-d H:i:s', site time).
+     */
+    protected function spentSince(string $feature, string $start): float
+    {
         $features = $this->featuresSharingCap($feature);
         try {
             # Summed per model and prompt-size tier, priced in PHP: the rate depends on both
@@ -361,7 +453,7 @@ class AIUsageGuard
                 'LongPrompt' => $this->longPromptSql(),
             ], '"AIUsageLog"')
                 ->addWhere(['"Feature" IN (' . DB::placeholders($features) . ')' => $features])
-                ->addWhere(['"Created" >= ?' => $monthStart])
+                ->addWhere(['"Created" >= ?' => $start])
                 ->setGroupBy(['"Model"', $this->longPromptSql()])
                 ->execute();
             $sum = 0.0;
@@ -377,11 +469,49 @@ class AIUsageGuard
     }
 
     /**
-     * Log the refusal at error level (otherwise a consumer's quiet fallback hides it), record it, throw it.
+     * One log line per threshold that this call's cost carried the spend over, per cap (monthly and daily): spend
+     * after the call >= threshold x cap > spend before it. Never throws (called from record()).
+     */
+    protected function alertOnThresholds(string $feature, float $cost): void
+    {
+        $thresholds = array_values(array_filter(array_map('floatval', (array) static::config()->get('alert_thresholds')), fn($t) => $t > 0 && $t < 1));
+        if (!$thresholds || $cost <= 0) {
+            return;
+        }
+        sort($thresholds);
+        $last = end($thresholds);
+        $group = $this->capGroupFor($feature);
+        $name = $group !== null ? "cap group '" . $group . "'" : "AI feature '" . $feature . "'";
+        try {
+            foreach (['monthly' => [$this->capFor($feature), fn() => $this->spentThisMonth($feature)], 'daily' => [$this->dailyCapFor($feature), fn() => $this->spentToday($feature)]] as $period => [$cap, $spentFn]) {
+                if ($cap === null || $cap <= 0) {
+                    continue;
+                }
+                $after = $spentFn();
+                $before = $after - $cost;
+                foreach ($thresholds as $threshold) {
+                    $line = $threshold * $cap;
+                    if ($before < $line && $after >= $line) {
+                        $message = sprintf('[AI] %s passed %d%% of its %s cap (estimated EUR %.2f of %.2f)', $name, (int) round($threshold * 100), $period, $after, $cap);
+                        $threshold === $last ? $this->logger()->error($message) : $this->logger()->warning($message);
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            # An unreadable log already fails the next budget check closed; an alert is not worth an exception here
+            $this->logger()->warning('[AI] cap alert check failed: ' . get_class($e));
+        }
+    }
+
+    /**
+     * Log the refusal, record it, throw it. At error level (otherwise a consumer's quiet fallback hides it) for the
+     * first refusal of a feature in refusal_error_interval, at info level after that (see that setting).
      */
     private function refuse(string $feature, string $provider, string $model, \Throwable $e): never
     {
-        $this->logger()->error('[AI] ' . $e->getMessage());
+        $this->isFirstRefusalInInterval($feature)
+            ? $this->logger()->error('[AI] ' . $e->getMessage())
+            : $this->logger()->info('[AI] ' . $e->getMessage() . ' (repeat refusal, logged at error level once per ' . (int) static::config()->get('refusal_error_interval') . ' s)');
         $this->write(false, [
             'Feature' => $feature,
             'Provider' => $provider,
@@ -394,18 +524,44 @@ class AIUsageGuard
     }
 
     /**
+     * Whether no refused row of $feature was logged within refusal_error_interval seconds (the usage log is the
+     * memory: durable, per site, and needs no cache). Called before this refusal's own row is written.
+     */
+    protected function isFirstRefusalInInterval(string $feature): bool
+    {
+        $interval = (int) (static::config()->get('refusal_error_interval') ?? 3600);
+        if ($interval <= 0) {
+            return true;
+        }
+        try {
+            $since = date('Y-m-d H:i:s', DBDatetime::now()->getTimestamp() - $interval);
+            return !AIUsageLog::get()->filter([
+                'Feature' => $feature,
+                'Status' => AIUsageLog::STATUS_REFUSED,
+                'Created:GreaterThanOrEqual' => $since,
+            ])->exists();
+        } catch (\Throwable $e) {
+            # Unreadable log: say it loudly
+            return true;
+        }
+    }
+
+    /**
      * @param bool $counts the row counts toward a cap: a lost row means spend the cap never sees, so that is an
      *                     ERROR, not a warning (the answer itself is still returned)
+     * @return bool whether the row was written
      */
-    private function write(bool $counts, array $fields): void
+    private function write(bool $counts, array $fields): bool
     {
         try {
             AIUsageLog::create($fields)->write();
+            return true;
         } catch (\Throwable $e) {
             $message = '[AI] usage log write failed (' . get_class($e) . '): ' . $e->getMessage();
             $counts
                 ? $this->logger()->error($message . ' - this call is NOT counted toward the cap of ' . $fields['Feature'])
                 : $this->logger()->warning($message);
+            return false;
         }
     }
 

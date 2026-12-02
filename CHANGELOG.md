@@ -6,6 +6,36 @@ signature-stable within a major version.
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-02
+
+Security release, from a code review and a live probe of a site running 1.0.0. See
+[Upgrading](docs/en/upgrading.md#from-100-to-101) for the default changes.
+
+### Security
+
+- `.md` pages and `/llms.txt`: `PageMarkdown::asAnonymousLive()` runs page code with a fresh request and an empty
+  session (also as the Injector's `HTTPRequest`), never the visitor's. Before, a `canView()` that read the session
+  could open a page to the anonymous view for one visitor, in a response marked publicly cacheable.
+  `MarkdownMiddleware` now answers `private` when the request carries a session cookie and sends `Vary: Cookie`.
+- Daily cap under each monthly cap (`AIUsageGuard.default_daily_cap_fraction`, default a tenth;
+  `daily_cap` per feature or cap group), so one abusive client cannot spend a month's budget, and switch the
+  feature off for everyone until next month, in a day or two.
+- Cap alerts: one log line when spend crosses 50% (warning) and 80% (error) of a monthly or daily cap
+  (`alert_thresholds`), once per period.
+- A cap refusal is logged at error level once per feature per hour (`refusal_error_interval`), later ones at info;
+  each still writes its usage row. Before, every refused request was an error line.
+- The generic `AI_INTEGRATION_API_KEY` is only sent to the provider it belongs to (`AISettings.generic_key_provider`,
+  or its `sk-ant-` / `sk-` prefix); provider-specific keys always win.
+
+### Added
+
+- `AIUsageGuard::dailyCapFor()`, `spentToday()`; `AISettings::genericKeyProvider()`.
+
+### Changed
+
+- Requires `silverstripe/framework` `^5.4.31 || ^6` (was `^5.4 || ^6`): 5.4.31 fixes SS-2026-008 and SS-2026-009.
+- The model auto-resolution fallback messages in `AIProviderTrait` use a colon instead of a dash.
+
 ## [1.0.0]
 
 First public release. The 0.x line was used privately; a project coming from it should read
@@ -50,5 +80,6 @@ First public release. The 0.x line was used privately; a project coming from it 
 
 - Commented-out code and features that were replaced or never used in 0.x.
 
-[Unreleased]: https://github.com/restruct/silverstripe-ai/compare/1.0.0...HEAD
+[Unreleased]: https://github.com/restruct/silverstripe-ai/compare/1.0.1...HEAD
+[1.0.1]: https://github.com/restruct/silverstripe-ai/compare/1.0.0...1.0.1
 [1.0.0]: https://github.com/restruct/silverstripe-ai/releases/tag/1.0.0

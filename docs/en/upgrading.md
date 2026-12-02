@@ -1,3 +1,20 @@
+# Upgrading
+
+## From 1.0.0 to 1.0.1
+
+A security release (review of 2026-12-02). No schema change: `flush=1` is enough. New defaults a site should know:
+
+| Setting | 1.0.0 | 1.0.1 | If you relied on the old value |
+|---|---|---|---|
+| Daily cap (`AIUsageGuard.default_daily_cap_fraction`) | none | a tenth of each monthly cap | set `daily_cap` per feature / group, or `default_daily_cap_fraction: null` |
+| Cap alerts (`alert_thresholds`) | none | one line at 50% (warning) and 80% (error) of each cap | `alert_thresholds: []` |
+| Cap refusal logging (`refusal_error_interval`) | every refusal at error level | the first per feature per hour at error level, then info | `refusal_error_interval: 0` |
+| Generic key `AI_INTEGRATION_API_KEY` | sent to any provider without its own key | only to the provider it belongs to (`generic_key_provider`, else its `sk-ant-` / `sk-` prefix) | set the provider-specific key for the other provider |
+| `.md` / `llms.txt` caching | `public` for every request | `private` when the request has a session cookie; `Vary: Cookie` always | nothing |
+| `PageMarkdown::asAnonymousLive()` | the Injector's (the visitor's) request and session | a fresh request with an empty session, also registered as the Injector's `HTTPRequest` while it runs | page code that needs the visitor's session inside it never got the anonymous view; there is nothing to restore |
+
+Composer floor: `silverstripe/framework` `^5.4.31 || ^6` (5.4.31 fixes SS-2026-008 and SS-2026-009).
+
 # Upgrading from 0.x to 1.0
 
 1.0 is the first public release. The 0.x line was used privately; this page lists what changed for a project that

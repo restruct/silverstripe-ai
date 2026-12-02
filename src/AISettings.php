@@ -32,9 +32,19 @@ class AISettings
     ];
 
     /**
-     * Generic key env vars, used for any provider when no provider-specific key is set.
+     * Generic key env vars, used for a provider that has no provider-specific key set, but only for the provider the
+     * key belongs to (generic_key_provider, else told from the key's own prefix): see apiKey().
      */
     private static array $env_generic_key = ['AI_INTEGRATION_API_KEY'];
+
+    /**
+     * The provider the generic key is for ('anthropic' or 'openai'); null = told from the key itself: 'sk-ant-'
+     * is Anthropic's prefix, any other 'sk-' key is OpenAI's. A generic key whose provider is neither set nor
+     * recognisable is used for any provider, as in 1.0.0 (a test value, a proxy's key). Since 1.0.1 (security
+     * review 2026-12-02, L5: with both providers in use and only the generic key set, one vendor's key was sent
+     * as a bearer token to the other vendor on every call).
+     */
+    private static ?string $generic_key_provider = null;
 
     /**
      * Known-good Anthropic model used when 'auto' resolution fails (models endpoint down / key issue): the current
@@ -54,7 +64,15 @@ class AISettings
     public static function apiKey(string $provider): ?string
     {
         $specific = (array) (static::config()->get('env_keys')[$provider] ?? []);
-        $key = self::firstEnv($specific) ?: self::firstEnv((array) static::config()->get('env_generic_key'));
+        # A provider-specific key always wins; the generic one only for the provider it belongs to (1.0.1, L5)
+        $key = self::firstEnv($specific);
+        if ($key === null) {
+            $generic = self::firstEnv((array) static::config()->get('env_generic_key'));
+            if ($generic !== null) {
+                $owner = self::genericKeyProvider($generic);
+                $key = $owner === null || $owner === $provider ? $generic : null;
+            }
+        }
         if ($key === null) {
             return null;
         }
@@ -69,6 +87,26 @@ class AISettings
             return null;
         }
         return $key;
+    }
+
+    /**
+     * The provider a generic key belongs to: generic_key_provider when set, else its prefix ('sk-ant-' =
+     * anthropic, other 'sk-' = openai), else null (unknown: usable for any provider).
+     */
+    public static function genericKeyProvider(string $key): ?string
+    {
+        $configured = strtolower(trim((string) static::config()->get('generic_key_provider')));
+        if ($configured !== '') {
+            return $configured;
+        }
+        $key = trim($key);
+        if (str_starts_with($key, 'sk-ant-')) {
+            return 'anthropic';
+        }
+        if (str_starts_with($key, 'sk-')) {
+            return 'openai';
+        }
+        return null;
     }
 
     /**

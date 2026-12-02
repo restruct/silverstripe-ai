@@ -43,8 +43,31 @@ A feature that is not listed still works and is logged; it falls under `default_
 CMS report shows.
 
 When a feature is at or over its cap, the next call throws `AIBudgetExceededException` before sending, logs the
-refusal at error level (so a consumer's quiet fallback cannot hide it) and writes a `refused` row. Calls running at
-the same moment are not counted until they finish, so a cap can be overshot by their cost.
+refusal and writes a `refused` row. The first refusal of a feature in `refusal_error_interval` seconds (default an
+hour) is logged at error level, so a consumer's quiet fallback cannot hide it; the ones after it at info level, so a
+public feature that keeps being asked does not write an error per request (since 1.0.1; 0 = every refusal at error
+level, as before). Calls running at the same moment are not counted until they finish, so a cap can be overshot by
+their cost.
+
+### Daily caps and alerts (1.0.1)
+
+Every capped feature or group also has a **daily cap**, in estimated euros per calendar day: by default a tenth of
+its monthly cap (`default_daily_cap_fraction: 0.1`), so no single day can use more than that and a feature that is
+abused goes quiet until tomorrow instead of until next month. Set `daily_cap` to choose the amount, or `daily_cap:
+null` to have none for that feature or group; `default_daily_cap_fraction: null` switches the default off everywhere.
+
+```yaml
+Restruct\AI\Usage\AIUsageGuard:
+  default_daily_cap_fraction: 0.1      # null or 0 = no daily cap unless one is set
+  alert_thresholds: [0.5, 0.8]         # [] = no alerts
+  refusal_error_interval: 3600
+  cap_groups:
+    pipeline: { label: 'Pipeline', monthly_cap: 50, daily_cap: 10 }
+```
+
+When the spend crosses a fraction in `alert_thresholds` of a monthly or daily cap, the call that carried it over
+logs one line: at warning level, and at error level for the last (highest) threshold. Once per threshold per period,
+not per request: `[AI] cap group 'pipeline' passed 80% of its monthly cap (estimated EUR 40.10 of 50.00)`.
 
 A capped feature needs a readable usage log: before `dev/build` has created the table, a capped call throws
 `AIConfigurationException` instead of running uncounted.
@@ -107,6 +130,7 @@ estimate still tracks reality.
 | `estimateUsage($usage, $model = null)` | euros for one call's usage block (either provider, raw or normalised; `$model` defaults to its `model` key), with its own long-prompt test |
 | `rateFor($model, $long = false)` | `[input, output]` per million tokens |
 | `capFor($feature)`, `capGroupFor($feature)`, `spentThisMonth($feature)` | the cap in force, its group, and the estimated spend this month (group members included) |
+| `dailyCapFor($feature)`, `spentToday($feature)` | the daily cap in force and the estimated spend today (since 1.0.1) |
 
 ## Linking calls to your own records
 

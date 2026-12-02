@@ -240,9 +240,9 @@ trait AIProviderTrait
                 $cache->set($cacheKey, $resolved, 86400);
                 return $resolved;
             }
-            error_log("AIProviderTrait: no live Anthropic model matches family '{$family}' — using fallback " . $fallback);
+            error_log("AIProviderTrait: no live Anthropic model matches family '{$family}': using fallback " . $fallback);
         } catch (\Throwable $e) {
-            error_log('AIProviderTrait: model auto-resolution failed (' . $e->getMessage() . ') — using fallback ' . $fallback);
+            error_log('AIProviderTrait: model auto-resolution failed (' . $e->getMessage() . '): using fallback ' . $fallback);
         }
         return $fallback;
     }

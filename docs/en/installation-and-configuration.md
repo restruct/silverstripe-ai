@@ -23,9 +23,13 @@ AI is off until an env var says otherwise, and a provider is available only when
 AI_INTEGRATION_ENABLED=1
 AI_INTEGRATION_ANTHROPIC_KEY=sk-ant-...
 AI_INTEGRATION_OPENAI_KEY=sk-...
-# or one key for both providers:
+# or one generic key, used only for the provider it belongs to (since 1.0.1):
 # AI_INTEGRATION_API_KEY=...
 ```
+
+A provider-specific key always wins. The generic key goes only to the provider it belongs to:
+`AISettings.generic_key_provider` when set, else its prefix (`sk-ant-` Anthropic, any other `sk-` OpenAI); a key with
+neither is used for any provider. A key belongs to one vendor, so with both providers in use, set both specific keys.
 
 The env var NAMES are config on `Restruct\AI\AISettings`, as lists: the first non-empty value wins. A project that
 already has its own names adds them in YAML; lists merge by appending, so the module's names are checked first and
