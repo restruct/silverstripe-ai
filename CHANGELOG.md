@@ -6,6 +6,34 @@ signature-stable within a major version.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-02
+
+Anthropic prompt caching, on by default. See [Upgrading](docs/en/upgrading.md#from-10x-to-110): it needs `dev/build`
+(one new column) and changes what an Anthropic request with a system prompt costs.
+
+### Added
+
+- Prompt caching in the Anthropic request boundary (`anthropicMessagesRequest()`, so `sendRequest()` too):
+  `AISettings.prompt_cache` (`system` | `auto` | `off`, default `system`), `prompt_cache_ttl` (`5m` | `1h`, default
+  `5m`) and `prompt_cache_features` per feature. `system` puts a `cache_control` breakpoint on the last block of the
+  system prompt (a string system prompt is sent as one text block, same text) and keeps markers a caller set on
+  earlier blocks; `off` sends no `cache_control` at all. Requests without a system prompt are unchanged. See
+  [Prompt caching](docs/en/provider-layer.md#prompt-caching).
+- `AIProviderTrait::withPromptCache()` (static, `@api`): the payload transform, for tests and inspection.
+- `AISettings::promptCache($feature)`.
+- `AIUsageLog.CacheWrite1hTokens`: the part of a cache write made with the 1-hour TTL.
+- `AIResponse::cacheWrite1hTokens($usage)`; `AIUsageGuard::cacheReadFactorFor($model)`.
+- `AIUsageGuard.cache_read_factor`, `cache_read_factors`, `cache_write_factor`, `cache_write_1h_factor`.
+
+### Changed
+
+- The estimate prices cache reads per model: 0.05x the input rate for Claude Sonnet 5.5 and Opus 5.5, 0.025x for
+  Claude Fable 5.1 and Mythos 5.1, 0.1x otherwise (was 0.1x for every model); 1-hour cache writes at 2x (were 1.25x
+  like 5-minute writes). Applies to the cap, the CMS summary and `estimateUsage()`, also for older rows of those
+  models.
+- `AIUsageGuard::estimate()` takes an optional seventh argument, `$cacheWrite1h`. A subclass that overrides
+  `estimate()` must add it to its signature.
+
 ## [1.0.2] - 2026-12-02
 
 ### Fixed
@@ -90,7 +118,8 @@ First public release. The 0.x line was used privately; a project coming from it 
 
 - Commented-out code and features that were replaced or never used in 0.x.
 
-[Unreleased]: https://github.com/restruct/silverstripe-ai/compare/1.0.2...HEAD
+[Unreleased]: https://github.com/restruct/silverstripe-ai/compare/1.1.0...HEAD
+[1.1.0]: https://github.com/restruct/silverstripe-ai/compare/1.0.2...1.1.0
 [1.0.2]: https://github.com/restruct/silverstripe-ai/compare/1.0.1...1.0.2
 [1.0.1]: https://github.com/restruct/silverstripe-ai/compare/1.0.0...1.0.1
 [1.0.0]: https://github.com/restruct/silverstripe-ai/releases/tag/1.0.0

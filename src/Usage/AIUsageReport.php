@@ -47,6 +47,8 @@ class AIUsageReport
                 'OutputTokens' => 'SUM("OutputTokens")',
                 'CacheReadTokens' => 'SUM("CacheReadTokens")',
                 'CacheWriteTokens' => 'SUM("CacheWriteTokens")',
+                # Since 1.1.0: the 1h-TTL share of the writes, priced at 2x (not shown as a column of its own)
+                'CacheWrite1hTokens' => 'SUM("CacheWrite1hTokens")',
                 'LongPrompt' => AIUsageGuard::singleton()->longPromptSql(),
             ])
             ->addWhere(['"Created" >= ?' => $since])
@@ -73,7 +75,7 @@ class AIUsageReport
                 # A refused-only row names the model that was asked for, not one that ran
                 $r['Models'][] = (string) $row['Model'];
             }
-            $r['Estimate'] += $guard->estimate((string) $row['Model'], (int) $row['InputTokens'], (int) $row['OutputTokens'], (int) $row['CacheReadTokens'], (int) $row['CacheWriteTokens'], (bool) $row['LongPrompt']);
+            $r['Estimate'] += $guard->estimate((string) $row['Model'], (int) $row['InputTokens'], (int) $row['OutputTokens'], (int) $row['CacheReadTokens'], (int) $row['CacheWriteTokens'], (bool) $row['LongPrompt'], (int) $row['CacheWrite1hTokens']);
             unset($r);
         }
 

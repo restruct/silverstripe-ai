@@ -314,6 +314,10 @@ trait AIProviderTrait
         $json['model'] = $this->resolveAnthropicModel((string) ($json['model'] ?? 'auto'));
 
         $feature = $feature ?? $this->getAIFeature();
+        # Prompt caching per feature (AISettings.prompt_cache*, since 1.1.0): here at the one boundary, so every
+        # Anthropic call (callAnthropic(), sendRequest(), a caller-built payload) gets the same treatment
+        $cacheSettings = AISettings::promptCache($feature);
+        $json = static::withPromptCache($json, $cacheSettings['mode'], $cacheSettings['ttl']);
         $guard = AIUsageGuard::singleton();
         # Throws (and logs) before anything is sent when the feature is over its cap
         $guard->assertWithinBudget($feature, self::PROVIDER_ANTHROPIC, $json['model']);
@@ -370,6 +374,115 @@ trait AIProviderTrait
             $retry
         );
         return $body;
+    }
+
+    # Anthropic's limit on cache_control breakpoints per request (automatic caching takes one of them too)
+    public const PROMPT_CACHE_MAX_BREAKPOINTS = 4;
+
+    /**
+     * A messages-API payload with prompt caching applied (since 1.1.0). Pure/static for unit testing; the boundary
+     * (anthropicMessagesRequest()) calls it with the feature's AISettings::promptCache() settings.
+     *
+     * - 'off': every cache_control is removed (block markers and the top-level one), so nothing is cached.
+     * - 'system': a string system prompt becomes one text block (same text); the last system block gets a breakpoint
+     *   unless it has one. Markers the caller put on earlier blocks stay: that is how a caller sets a breakpoint at
+     *   the end of the static part of its system prompt (a site assistant does, before its per-question sections).
+     * - 'auto': a top-level cache_control (Anthropic places it on the last cacheable block); the system prompt is left
+     *   as it is, caller markers stay.
+     * In both caching modes every marker gets the configured TTL, so a request never mixes TTLs (a 1h entry after a
+     * 5m one is a 400), and no breakpoint is added once the request has the maximum of four.
+     *
+     * Nothing volatile may sit in or before the cached prefix: a date, a request id or page text in the system prompt
+     * makes every request a cache write that is never read. Put such content in the messages, after the breakpoint.
+     *
+     * @param string $mode 'off', 'system' or 'auto' (anything else counts as 'off')
+     * @param string $ttl '5m' or '1h' (anything else counts as '5m')
+     * @api
+     */
+    public static function withPromptCache(array $payload, string $mode, string $ttl = '5m'): array
+    {
+        if (!in_array($mode, ['system', 'auto'], true)) {
+            # 'off' (and an unknown mode): no marker anywhere, also none the caller put in
+            unset($payload['cache_control']);
+            return static::mapCacheMarkers($payload, null);
+        }
+        # The 5-minute TTL is the API's default: sent without a ttl key, as Anthropic's own examples do
+        $marker = $ttl === '1h' ? ['type' => 'ephemeral', 'ttl' => '1h'] : ['type' => 'ephemeral'];
+        $topLevel = $payload['cache_control'] ?? null;
+        unset($payload['cache_control']);
+        # Caller markers on blocks get the configured TTL (and are counted toward the limit)
+        $count = 0;
+        $payload = static::mapCacheMarkers($payload, $marker, $count);
+
+        if ($mode === 'auto') {
+            # The top-level marker takes one of the four slots; with all four taken by block markers the API refuses it
+            if ($count < self::PROMPT_CACHE_MAX_BREAKPOINTS) {
+                $payload['cache_control'] = $marker;
+            }
+            return $payload;
+        }
+
+        # 'system'. A caller's own top-level marker is kept (with the configured TTL) when there is room for it
+        if ($topLevel !== null && $count < self::PROMPT_CACHE_MAX_BREAKPOINTS) {
+            $payload['cache_control'] = $marker;
+            $count++;
+        }
+        $system = $payload['system'] ?? null;
+        if (is_string($system)) {
+            if (trim($system) === '') {
+                # Nothing to cache (and an empty text block is a 400)
+                return $payload;
+            }
+            # One text block with the same text: the only change to what the model reads is the marker
+            $system = [['type' => 'text', 'text' => $system]];
+        }
+        if (!is_array($system) || !$system) {
+            # No system prompt: nothing static to cache, the request goes out as it came
+            return $payload;
+        }
+        $system = array_values($system);
+        $last = count($system) - 1;
+        if (is_array($system[$last]) && !isset($system[$last]['cache_control']) && $count < self::PROMPT_CACHE_MAX_BREAKPOINTS) {
+            $system[$last]['cache_control'] = $marker;
+        }
+        $payload['system'] = $system;
+        return $payload;
+    }
+
+    /**
+     * Every block-level cache_control in a payload (system, messages, tools and nested content) replaced by $marker,
+     * or removed when $marker is null; $count is the number of markers found. The top-level key is not touched here.
+     */
+    protected static function mapCacheMarkers(array $payload, ?array $marker, int &$count = 0): array
+    {
+        foreach (['system', 'messages', 'tools'] as $key) {
+            if (isset($payload[$key]) && is_array($payload[$key])) {
+                $payload[$key] = static::mapCacheMarkersIn($payload[$key], $marker, $count);
+            }
+        }
+        return $payload;
+    }
+
+    /**
+     * mapCacheMarkers() for one (nested) list of blocks.
+     */
+    private static function mapCacheMarkersIn(array $value, ?array $marker, int &$count): array
+    {
+        if (array_key_exists('cache_control', $value)) {
+            $count++;
+            if ($marker === null) {
+                unset($value['cache_control']);
+            } else {
+                $value['cache_control'] = $marker;
+            }
+        }
+        foreach ($value as $key => $item) {
+            # A tool's JSON schema may name a property 'cache_control': that is data, not a marker
+            if (is_array($item) && $key !== 'input_schema') {
+                $value[$key] = static::mapCacheMarkersIn($item, $marker, $count);
+            }
+        }
+        return $value;
     }
 
     /**
@@ -566,7 +679,8 @@ trait AIProviderTrait
      *
      * Goes through the same boundary as every other call (anthropicMessagesRequest() / openAIChatRequest()), so the
      * UTF-8 payload contract, an 'auto' model resolution (Anthropic), the monthly cap before sending and the usage log
-     * after all apply. The payload is sent as given: nothing is added, so the caller picks the parameters its model
+     * after all apply. The payload is sent as given: nothing is added (since 1.1.0 except the Anthropic prompt-cache markers,
+     * AISettings.prompt_cache, see withPromptCache()), so the caller picks the parameters its model
      * supports (see the two boundaries for the provider specifics). Whether the provider is enabled is NOT checked
      * here, as the boundaries never did: check isProviderEnabled() first, or expect the provider's 401 as an
      * AIProviderException (logged as an error row).

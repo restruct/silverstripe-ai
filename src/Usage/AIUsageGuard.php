@@ -129,6 +129,32 @@ class AIUsageGuard
     private static array $default_rate_per_mtok = [10, 50];
 
     /**
+     * Cache reads as a fraction of the input rate, for a model no cache_read_factors prefix matches: Anthropic's
+     * standard 0.1x, which is also what OpenAI bills cached input at for the models in family_rates_per_mtok.
+     */
+    private static float $cache_read_factor = 0.1;
+
+    /**
+     * Cache-read factor per model id prefix (longest match wins), for the models Anthropic prices below 0.1x. Read
+     * 2026-12-02: Claude Sonnet 5.5 and Opus 5.5 0.05x (prompt-caching docs, pricing footnote: $0.10 and $0.20 per
+     * MTok), Claude Fable 5.1 / Mythos 5.1 0.025x ($0.25 per MTok; Claude API skill, models). Since 1.1.0; before,
+     * every cache read was priced at 0.1x. Same upkeep as family_rates_per_mtok: copied by hand.
+     */
+    private static array $cache_read_factors = [
+        'claude-sonnet-5-5' => 0.05,
+        'claude-opus-5-5' => 0.05,
+        'claude-fable-5-1' => 0.025,
+        'claude-mythos-5-1' => 0.025,
+    ];
+
+    /**
+     * Cache writes as a fraction of the input rate: 5-minute TTL and 1-hour TTL (Anthropic, every current model).
+     */
+    private static float $cache_write_factor = 1.25;
+
+    private static float $cache_write_1h_factor = 2.0;
+
+    /**
      * Prompt size (input + cache read + cache write tokens of ONE call) above which a row's long-prompt pair applies.
      */
     private static int $long_prompt_tokens = 100000;
@@ -224,6 +250,8 @@ class AIUsageGuard
             'OutputTokens' => $normalised['output_tokens'],
             'CacheReadTokens' => $normalised['cache_read_input_tokens'],
             'CacheWriteTokens' => $normalised['cache_creation_input_tokens'],
+            # Since 1.1.0: the 1h-TTL part of the write (priced at 2x instead of 1.25x)
+            'CacheWrite1hTokens' => AIResponse::cacheWrite1hTokens($usage),
             'Status' => $status,
             'ErrorClass' => $error ? get_class($error) : '',
             'DurationMs' => (int) round((microtime(true) - $startedAt) * 1000),
@@ -381,13 +409,40 @@ class AIUsageGuard
     }
 
     /**
-     * Estimated cost in euros for token counts. Cache reads at 0.1x and cache writes at 1.25x the input rate (the
-     * 5-minute cache; some newer models read cheaper still).
+     * Estimated cost in euros for token counts. Cache reads at the model's cache-read factor (cacheReadFactorFor():
+     * 0.1x, less on some newer models), cache writes at 1.25x the input rate, the 1h-TTL part of them
+     * ($cacheWrite1h, included in $cacheWrite) at 2x. Until 1.1.0 every read was 0.1x and every write 1.25x.
      */
-    public function estimate(string $model, int $input, int $output, int $cacheRead = 0, int $cacheWrite = 0, bool $long = false): float
+    public function estimate(string $model, int $input, int $output, int $cacheRead = 0, int $cacheWrite = 0, bool $long = false, int $cacheWrite1h = 0): float
     {
         [$in, $out] = $this->rateFor($model, $long);
-        return (($input + 0.1 * $cacheRead + 1.25 * $cacheWrite) * $in + $output * $out) / 1_000_000;
+        # The 1h part can never exceed the whole write (a hand-built usage array could say otherwise)
+        $cacheWrite1h = min(max(0, $cacheWrite1h), $cacheWrite);
+        $inputEquivalent = $input
+            + $this->cacheReadFactorFor($model) * $cacheRead
+            + (float) static::config()->get('cache_write_factor') * ($cacheWrite - $cacheWrite1h)
+            + (float) static::config()->get('cache_write_1h_factor') * $cacheWrite1h;
+        return ($inputEquivalent * $in + $output * $out) / 1_000_000;
+    }
+
+    /**
+     * The cache-read price of a model as a fraction of its input rate: the longest matching cache_read_factors
+     * prefix, else cache_read_factor. Since 1.1.0.
+     *
+     * @api
+     */
+    public function cacheReadFactorFor(string $model): float
+    {
+        $factor = (float) static::config()->get('cache_read_factor');
+        $bestLength = -1;
+        foreach ((array) static::config()->get('cache_read_factors') as $prefix => $value) {
+            $prefix = (string) $prefix;
+            if ($prefix !== '' && is_numeric($value) && str_starts_with($model, $prefix) && strlen($prefix) > $bestLength) {
+                $factor = (float) $value;
+                $bestLength = strlen($prefix);
+            }
+        }
+        return $factor;
     }
 
     /**
@@ -412,7 +467,9 @@ class AIUsageGuard
             $n['output_tokens'],
             $n['cache_read_input_tokens'],
             $n['cache_creation_input_tokens'],
-            $threshold > 0 && $prompt > $threshold
+            $threshold > 0 && $prompt > $threshold,
+            # The raw block's breakdown (a normalised array has none: priced as 5-minute writes)
+            AIResponse::cacheWrite1hTokens($usage)
         );
     }
 
@@ -450,6 +507,7 @@ class AIUsageGuard
                 'Output' => 'SUM("OutputTokens")',
                 'CacheRead' => 'SUM("CacheReadTokens")',
                 'CacheWrite' => 'SUM("CacheWriteTokens")',
+                'CacheWrite1h' => 'SUM("CacheWrite1hTokens")',
                 'LongPrompt' => $this->longPromptSql(),
             ], '"AIUsageLog"')
                 ->addWhere(['"Feature" IN (' . DB::placeholders($features) . ')' => $features])
@@ -458,7 +516,7 @@ class AIUsageGuard
                 ->execute();
             $sum = 0.0;
             foreach ($rows as $row) {
-                $sum += $this->estimate((string) $row['Model'], (int) $row['Input'], (int) $row['Output'], (int) $row['CacheRead'], (int) $row['CacheWrite'], (bool) $row['LongPrompt']);
+                $sum += $this->estimate((string) $row['Model'], (int) $row['Input'], (int) $row['Output'], (int) $row['CacheRead'], (int) $row['CacheWrite'], (bool) $row['LongPrompt'], (int) $row['CacheWrite1h']);
             }
         } catch (\Throwable $e) {
             # e.g. no AIUsageLog table before dev/build: a capped feature cannot be counted, so it refuses -

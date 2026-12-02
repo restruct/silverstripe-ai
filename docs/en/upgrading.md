@@ -1,5 +1,39 @@
 # Upgrading
 
+## From 1.0.x to 1.1.0
+
+Prompt caching for Anthropic requests, **on by default**.
+
+1. `composer update restruct/silverstripe-ai`, then `dev/build flush=1` (SS6: `sake db:build --flush`) before the new
+   code takes traffic: it adds the column `AIUsageLog.CacheWrite1hTokens`, which the cap check reads on every call.
+2. Decide whether the default suits each feature:
+
+| Setting | 1.0.x | 1.1.0 | If you want the old behaviour |
+|---|---|---|---|
+| `AISettings.prompt_cache` | no `cache_control` sent | `system`: a breakpoint on the last system-prompt block | `prompt_cache: off` (or per feature in `prompt_cache_features`) |
+| String `system` prompt on the wire | a string | one text block with the same text (only when caching applies) | `prompt_cache: off` |
+| Cache-read price in the estimate | 0.1x for every model | 0.05x for Claude Sonnet 5.5 / Opus 5.5, 0.025x for Fable 5.1 / Mythos 5.1 | set each prefix to `0.1` in `AIUsageGuard.cache_read_factors` (config maps merge by key, so an empty map removes nothing) |
+
+**What the default costs.** The first request with a given system prompt writes it to the cache at 1.25x the input
+price; every request with the same prompt within five minutes after that reads it at 0.1x (0.05x on Sonnet 5.5).
+A feature whose system prompt repeats within five minutes saves from the second request on. A feature that sends a
+system prompt only now and then pays the 25% write premium on it each time without a read: switch caching off for
+it:
+
+```yaml
+Restruct\AI\AISettings:
+  prompt_cache_features:
+    my_nightly_feature:
+      prompt_cache: off
+```
+
+A system prompt below the model's minimum (512 tokens on current Claude models) is not cached and costs nothing
+extra. Requests without a system prompt (`callProvider()`, `callAnthropic()`, `analyze()`) are sent as before.
+
+**Code.** A subclass that overrides `AIUsageGuard::estimate()` must accept the new optional `$cacheWrite1h` argument.
+A test that asserts the exact Anthropic payload of a request with a system prompt sees `system` as a list of blocks
+with `cache_control`; set `prompt_cache: off` in that test, or assert on the text.
+
 ## From 1.0.0 to 1.0.1
 
 A security release (review of 2026-12-02). No schema change: `flush=1` is enough. New defaults a site should know:

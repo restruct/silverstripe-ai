@@ -30,9 +30,67 @@ for every caller:
    the network), and every string is made valid UTF-8 (invalid bytes are replaced, so one mangled byte in a form
    submission cannot lose the whole call);
 2. an Anthropic `auto` model is resolved ([model resolution](installation-and-configuration.md#model-resolution-auto-and-autofamily));
-3. the feature's monthly cap is checked, before anything is sent ([Usage log and budgets](usage-and-budgets.md));
-4. the call is sent;
-5. one usage row is written: tokens, model, status, stop reason, duration. Never the prompt or the reply.
+3. Anthropic only: the feature's prompt-cache setting is applied ([Prompt caching](#prompt-caching), since 1.1.0);
+4. the feature's monthly cap is checked, before anything is sent ([Usage log and budgets](usage-and-budgets.md));
+5. the call is sent;
+6. one usage row is written: tokens, model, status, stop reason, duration. Never the prompt or the reply.
+
+## Prompt caching
+
+Since 1.1.0 the Anthropic boundary adds `cache_control` breakpoints, so a system prompt that repeats across
+requests is read from Anthropic's prompt cache instead of being processed again. OpenAI caches long prompts by
+itself; nothing is added there, and its cached tokens are logged as `CacheReadTokens` too.
+
+**What is cached.** The prefix up to a breakpoint: with the default `system` mode, the tools and the whole system
+prompt. The messages (page text, documents, the question, the conversation) come after it and are processed at the
+normal price on every request. A caller that marks a block itself (a breakpoint at the end of the static part of its
+system prompt) keeps that marker; the boundary adds one on the last system block. A request without a system prompt
+(`callProvider()`, `callAnthropic()`) is sent unchanged.
+
+**Defaults.** `prompt_cache: system`, `prompt_cache_ttl: 5m`, per feature in `prompt_cache_features`:
+
+```yaml
+Restruct\AI\AISettings:
+  prompt_cache: system        # system | auto | off
+  prompt_cache_ttl: 5m        # 5m | 1h
+  prompt_cache_features:
+    my_batch_job:
+      prompt_cache: off       # this feature never repeats its prompt within five minutes
+    my_chat:
+      prompt_cache_ttl: 1h    # visitors reply 5-60 minutes apart
+```
+
+- `system`: an explicit breakpoint on the last block of the system prompt (a string system prompt becomes one text
+  block with the same text).
+- `auto`: Anthropic's automatic caching (one top-level `cache_control`; the API places the breakpoint on the last
+  block and moves it as a conversation grows). Only for requests that END in content the next request repeats; one
+  that ends in a one-off question pays the write premium on it every time.
+- `off`: no `cache_control` anywhere, also none the caller put in.
+- The TTL applies to every breakpoint in the request (mixing TTLs in the wrong order is a 400); at most four
+  breakpoints are sent.
+
+**What it costs.** A cache write costs 1.25x the input price (2x with `1h`), a read 0.1x (0.05x on Claude Sonnet 5.5
+and Opus 5.5). With the 5-minute TTL the second request within five minutes already pays for the first write; each
+read refreshes the five minutes. A prefix below the model's minimum (512 tokens on the current Claude models) is
+silently not cached and costs nothing extra.
+
+**Keep the prefix stable.** The cache is a byte-exact prefix match: a date, a time, a request id, a visitor's name
+or page text in the system prompt makes every request a write that is never read. Put such content in the messages.
+
+**Seeing the hit rate.** Every call's `CacheReadTokens` and `CacheWriteTokens` are in the usage log (CMS: AI >
+Usage, and the `AIUsageLog` table). Hit rate of a feature = `CacheReadTokens / (InputTokens + CacheReadTokens +
+CacheWriteTokens)` over its rows:
+
+```sql
+SELECT "Feature", SUM("CacheReadTokens") / SUM("InputTokens" + "CacheReadTokens" + "CacheWriteTokens") AS "HitRate"
+FROM "AIUsageLog" WHERE "Provider" = 'anthropic' AND "Created" >= CURDATE() - INTERVAL 7 DAY GROUP BY "Feature";
+```
+
+Reads that stay 0 while writes keep coming mean the prefix changes between requests (see above), or the requests
+are more than the TTL apart.
+
+`AIProviderTrait::withPromptCache($payload, $mode, $ttl)` is the transform itself (static, `@api`), for a test or a
+payload you inspect before sending.
 
 ## `sendRequest()`: your own payload, an `AIResponse` back
 
@@ -58,7 +116,8 @@ $response = $service->sendRequest(AIProviderTrait::PROVIDER_ANTHROPIC, [
 $summary = $response->text();
 ```
 
-The payload is sent as given: nothing is added, so you pick the parameters your model supports. Whether the provider
+The payload is sent as given: nothing is added (except the Anthropic prompt-cache markers of
+[Prompt caching](#prompt-caching), since 1.1.0), so you pick the parameters your model supports. Whether the provider
 is enabled is not checked here; check `isProviderEnabled()` first, or expect the provider's 401 as an
 `AIProviderException`.
 

@@ -56,6 +56,59 @@ class AISettings
 
     private static int $http_connect_timeout = 10;
 
+    /**
+     * Anthropic prompt caching for every feature that sets none of its own (since 1.1.0):
+     * - 'system': an explicit cache_control breakpoint on the last block of the system prompt (a string system prompt
+     *   is sent as one text block for it); markers a caller already put on blocks are kept. Requests without a system
+     *   prompt are sent unchanged.
+     * - 'auto': Anthropic's automatic caching (a top-level cache_control; the API places the breakpoint on the last
+     *   cacheable block). Only pays off when the request ENDS in content the next request repeats (a growing
+     *   conversation); a request that ends in a one-off question pays the write premium for nothing.
+     * - 'off': no cache_control anywhere in the request, also none a caller put there.
+     * A cache write costs 1.25x the input price (2x with the 1h TTL), a cache read 0.1x or less, so 'system' pays off
+     * from the second request with the same system prompt within the TTL. OpenAI caches by itself and is not affected.
+     */
+    private static string $prompt_cache = 'system';
+
+    /**
+     * Cache lifetime of every breakpoint in a request: '5m' (default; refreshed by every read) or '1h' (writes at 2x,
+     * worth it only when requests sharing the prefix are 5-60 minutes apart).
+     */
+    private static string $prompt_cache_ttl = '5m';
+
+    /**
+     * Per-feature overrides, keyed by the usage/cap feature key: ['prompt_cache' => ..., 'prompt_cache_ttl' => ...];
+     * a key that is left out falls back to the global setting above.
+     */
+    private static array $prompt_cache_features = [];
+
+    /**
+     * The prompt-cache settings of a feature: its own prompt_cache_features entry, else the global ones. An unknown
+     * mode is logged and treated as 'off' (a typo must not silently pay cache writes); an unknown TTL as '5m'.
+     *
+     * @return array{mode: string, ttl: string}
+     * @api
+     */
+    public static function promptCache(string $feature): array
+    {
+        $own = (array) (((array) static::config()->get('prompt_cache_features'))[$feature] ?? []);
+        $mode = strtolower(trim((string) ($own['prompt_cache'] ?? static::config()->get('prompt_cache') ?? 'off')));
+        # YAML 'off'/'false' arrive as false, i.e. ''
+        if ($mode === '' || $mode === 'false' || $mode === '0') {
+            $mode = 'off';
+        }
+        if (!in_array($mode, ['off', 'system', 'auto'], true)) {
+            Injector::inst()->get(LoggerInterface::class)->warning(sprintf(
+                "[AI] unknown prompt_cache mode '%s' for feature '%s'; caching off",
+                mb_substr($mode, 0, 40),
+                $feature
+            ));
+            $mode = 'off';
+        }
+        $ttl = strtolower(trim((string) ($own['prompt_cache_ttl'] ?? static::config()->get('prompt_cache_ttl') ?? '5m')));
+        return ['mode' => $mode, 'ttl' => $ttl === '1h' ? '1h' : '5m'];
+    }
+
     public static function isEnabled(): bool
     {
         return (bool) self::firstEnv((array) static::config()->get('env_enabled'));

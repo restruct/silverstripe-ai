@@ -52,6 +52,7 @@ nl:
     SINGULARNAME: AI-aanroep
     db_CacheReadTokens: 'Cache gelezen'
     db_CacheWriteTokens: 'Cache geschreven'
+    db_CacheWrite1hTokens: 'Cache geschreven (1 uur)'
     db_DurationMs: 'Duur (ms)'
     db_ErrorClass: Fout
     db_Feature: Functie

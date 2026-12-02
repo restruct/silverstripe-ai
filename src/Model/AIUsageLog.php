@@ -20,6 +20,7 @@ use SilverStripe\Security\PermissionProvider;
  * @property int $OutputTokens
  * @property int $CacheReadTokens
  * @property int $CacheWriteTokens
+ * @property int $CacheWrite1hTokens
  * @property string $Status
  * @property string $ErrorClass
  * @property int $DurationMs
@@ -55,8 +56,13 @@ class AIUsageLog extends DataObject implements PermissionProvider
         'InputTokens' => 'Int',
         'OutputTokens' => 'Int',
         # Anthropic prompt caching; OpenAI reports cached input inside prompt_tokens, so these stay 0 there
+        # (since 2026-11-25 the OpenAI cached part IS logged as CacheReadTokens, AIResponse::normaliseUsage();
+        # OpenAI reports no cache writes, so CacheWriteTokens stays 0 there)
         'CacheReadTokens' => 'Int',
         'CacheWriteTokens' => 'Int',
+        # Since 1.1.0: the part of CacheWriteTokens written with the 1h TTL (priced at 2x the input rate instead of
+        # 1.25x); 0 on rows written before, which were all 5-minute writes or none
+        'CacheWrite1hTokens' => 'Int',
         # 'truncated' since 2026-11-27 (seen in production: a Haiku 5.5 answer spent all of max_tokens on thinking and was logged ok)
         'Status' => "Enum('ok,error,refused,truncated', 'ok')",
         'ErrorClass' => 'Varchar(255)',
@@ -111,6 +117,7 @@ class AIUsageLog extends DataObject implements PermissionProvider
         $labels['OutputTokens'] = _t(__CLASS__ . '.db_OutputTokens', 'Output tokens');
         $labels['CacheReadTokens'] = _t(__CLASS__ . '.db_CacheReadTokens', 'Cache read');
         $labels['CacheWriteTokens'] = _t(__CLASS__ . '.db_CacheWriteTokens', 'Cache write');
+        $labels['CacheWrite1hTokens'] = _t(__CLASS__ . '.db_CacheWrite1hTokens', 'Cache write (1h)');
         $labels['ErrorClass'] = _t(__CLASS__ . '.db_ErrorClass', 'Error');
         $labels['DurationMs'] = _t(__CLASS__ . '.db_DurationMs', 'Duration (ms)');
         $labels['StopReason'] = _t(__CLASS__ . '.db_StopReason', 'Stop reason');

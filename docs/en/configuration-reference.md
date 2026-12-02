@@ -15,6 +15,9 @@ Lists merge by appending, so a project's list entries are added after the defaul
 | `anthropic_fallback_model` | `claude-sonnet-5-5` | model used when `auto` resolution fails |
 | `http_timeout` | `60` | seconds per request |
 | `http_connect_timeout` | `10` | seconds to connect |
+| `prompt_cache` | `system` | Anthropic prompt caching for every feature without its own setting: `system` (a breakpoint on the last system-prompt block), `auto` (Anthropic's automatic caching), `off` (no `cache_control` sent). See [Prompt caching](provider-layer.md#prompt-caching). Since 1.1.0 |
+| `prompt_cache_ttl` | `5m` | cache lifetime of every breakpoint: `5m` or `1h` (writes at 2x instead of 1.25x). Since 1.1.0 |
+| `prompt_cache_features` | `[]` | per feature key: `{prompt_cache, prompt_cache_ttl}`; a key left out falls back to the global one. Since 1.1.0 |
 
 ## `Restruct\AI\Provider\AIContentAnalyzer` (per subclass)
 
@@ -44,6 +47,10 @@ A class that uses `AIProviderTrait` directly reads the same keys from its own co
 | `refusal_error_interval` | `3600` | a cap refusal is logged at error level once per this many seconds per feature, the rest at info; 0 = every refusal at error level. Since 1.0.1 |
 | `family_rates_per_mtok` | `claude-haiku: [0.1, 0.5, 0.5, 2.5]`, `claude-haiku-4: [1, 5]`, `claude-sonnet: [2, 10]`, `claude-sonnet-4: [3, 15]`, `claude-opus: [5, 25]`, `claude-fable: [10, 50]`, `claude-mythos: [10, 50]`, `gpt-6-luna: [0.1, 0.5]` | `[input, output]` (optionally `+ [inputLong, outputLong]`) per million tokens, by model id prefix, longest match wins |
 | `default_rate_per_mtok` | `[10, 50]` | rate for a model no prefix matches |
+| `cache_read_factor` | `0.1` | cache reads as a fraction of the input rate, for a model no `cache_read_factors` prefix matches. Since 1.1.0 |
+| `cache_read_factors` | `claude-sonnet-5-5: 0.05`, `claude-opus-5-5: 0.05`, `claude-fable-5-1: 0.025`, `claude-mythos-5-1: 0.025` | cache-read factor by model id prefix, longest match wins. Since 1.1.0 |
+| `cache_write_factor` | `1.25` | cache writes (5-minute TTL) as a fraction of the input rate. Since 1.1.0 |
+| `cache_write_1h_factor` | `2.0` | cache writes with the 1-hour TTL. Since 1.1.0 |
 | `long_prompt_tokens` | `100000` | prompt size (input + cache tokens of one call) above which a row's long-prompt pair applies |
 | `truncated_stop_reasons` | `[max_tokens, model_context_window_exceeded, length]` | stop reasons logged as `truncated` |
 

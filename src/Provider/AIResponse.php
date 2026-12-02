@@ -48,6 +48,7 @@ final class AIResponse
     /**
      * The usage block of either provider in one shape, with Anthropic's key names: input_tokens (UNCACHED input),
      * output_tokens (reasoning included), cache_read_input_tokens, cache_creation_input_tokens, reasoning_tokens.
+     * The 1h-TTL part of the cache write is not in this shape (kept as it was): cacheWrite1hTokens() reads it.
      *
      * OpenAI's prompt_tokens INCLUDE the cached part (prompt_tokens_details.cached_tokens); it is split out as a cache
      * read, so cached input is priced the same way for both providers. An already normalised array comes back
@@ -68,6 +69,20 @@ final class AIResponse
             # Part of output_tokens, not on top of it (OpenAI reasoning models; Anthropic reports none separately)
             'reasoning_tokens' => (int) ($usage['reasoning_tokens'] ?? $usage['completion_tokens_details']['reasoning_tokens'] ?? 0),
         ];
+    }
+
+    /**
+     * The part of a usage block's cache write that was written with the 1-hour TTL (Anthropic's
+     * usage.cache_creation.ephemeral_1h_input_tokens), priced at 2x the input rate instead of 1.25x; 0 when the block
+     * has no breakdown (OpenAI, the 5-minute TTL, a normalised array). Never more than cache_creation_input_tokens.
+     * Since 1.1.0.
+     *
+     * @api
+     */
+    public static function cacheWrite1hTokens(array $usage): int
+    {
+        $total = (int) ($usage['cache_creation_input_tokens'] ?? 0);
+        return min($total, max(0, (int) ($usage['cache_creation']['ephemeral_1h_input_tokens'] ?? 0)));
     }
 
     /**

@@ -12,7 +12,8 @@ Every call writes one `AIUsageLog` row:
 |---|---|
 | `Feature` | the feature key (at most 100 characters) |
 | `Provider`, `Model` | the model the provider reported, or the requested one when no reply came |
-| `InputTokens`, `OutputTokens`, `CacheReadTokens`, `CacheWriteTokens` | normalised counts (see [AIResponse](provider-layer.md#airesponse)) |
+| `InputTokens`, `OutputTokens`, `CacheReadTokens`, `CacheWriteTokens` | normalised counts (see [AIResponse](provider-layer.md#airesponse)); `InputTokens` is the uncached part only |
+| `CacheWrite1hTokens` | the part of `CacheWriteTokens` written with the 1-hour TTL (since 1.1.0; 0 on older rows) |
 | `Status` | `ok`, `error`, `refused` (never sent: cap reached or a setup error), `truncated` (sent and billed, but cut off at the output limit) |
 | `ErrorClass` | the exception class on an error or refusal |
 | `DurationMs` | wall time |
@@ -109,7 +110,9 @@ Restruct\AI\Usage\AIUsageGuard:
 ```
 
 - Rows are keyed by model id prefix; the longest match wins (`claude-sonnet-4-...` takes the `claude-sonnet-4` row).
-- Cache reads cost 0.1x and cache writes 1.25x the input rate.
+- Cache reads cost 0.1x the input rate (`cache_read_factor`), less for the models in `cache_read_factors`
+  (Claude Sonnet 5.5 and Opus 5.5: 0.05x). Cache writes cost 1.25x (`cache_write_factor`), the 1-hour-TTL part of
+  them 2x (`cache_write_1h_factor`). Until 1.1.0 every read was priced at 0.1x and every write at 1.25x.
 - A row may carry a second pair, `[in, out, inLong, outLong]`, applied to a call whose prompt (input + cache read +
   cache write tokens) exceeds `long_prompt_tokens`.
 - OpenAI models other than `gpt-6-luna` have no row and use `default_rate_per_mtok`: add a row for the model you
@@ -126,7 +129,8 @@ estimate still tracks reality.
 
 | Method | Returns |
 |---|---|
-| `estimate($model, $input, $output, $cacheRead = 0, $cacheWrite = 0, $long = false)` | euros for token counts |
+| `estimate($model, $input, $output, $cacheRead = 0, $cacheWrite = 0, $long = false, $cacheWrite1h = 0)` | euros for token counts; `$cacheWrite1h` is the 1-hour part of `$cacheWrite` (since 1.1.0) |
+| `cacheReadFactorFor($model)` | the cache-read price as a fraction of the input rate (since 1.1.0) |
 | `estimateUsage($usage, $model = null)` | euros for one call's usage block (either provider, raw or normalised; `$model` defaults to its `model` key), with its own long-prompt test |
 | `rateFor($model, $long = false)` | `[input, output]` per million tokens |
 | `capFor($feature)`, `capGroupFor($feature)`, `spentThisMonth($feature)` | the cap in force, its group, and the estimated spend this month (group members included) |

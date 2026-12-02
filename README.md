@@ -77,6 +77,7 @@ feature's monthly cap is reached. The CMS shows usage and estimated cost under *
 - [Content analyzer](docs/en/content-analyzer.md): subclassing, prompts, parsing, exceptions
 - [Comparing prompts, models and providers](docs/en/comparing.md): `compareVariants()`, the table, the CLI script
 - [Usage log and budgets](docs/en/usage-and-budgets.md): features, caps, cap groups, rates, the report
+- [Prompt caching](docs/en/provider-layer.md#prompt-caching): what is cached, defaults, the hit rate
 - [Prompts](docs/en/prompts.md): the registry, YAML prompts, CMS editing and history
 - [Markdown pages and llms.txt](docs/en/markdown-alternate.md)
 - [CMS section](docs/en/admin.md)

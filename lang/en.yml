@@ -52,6 +52,7 @@ en:
     SINGULARNAME: 'AI call'
     db_CacheReadTokens: 'Cache read'
     db_CacheWriteTokens: 'Cache write'
+    db_CacheWrite1hTokens: 'Cache write (1h)'
     db_DurationMs: 'Duration (ms)'
     db_ErrorClass: Error
     db_Feature: Feature
