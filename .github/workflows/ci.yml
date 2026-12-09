@@ -80,6 +80,7 @@ jobs:
           FRAMEWORK: ${{ matrix.framework }}
           ADMIN: ${{ matrix.admin }}
           PHPUNIT: ${{ matrix.phpunit }}
+          SS: ${{ matrix.ss }}
         run: |
           mkdir host
           # Written by PHP so each matrix cell only lists the packages it has
@@ -104,11 +105,25 @@ jobs:
                   "silverstripe/vendor-plugin" => true,
                 ],
                 # Every Silverstripe 5.4 release carries advisories that have no 5.x fix; Composer would refuse to
-                # resolve the framework at all. A throwaway test host installs it anyway (a site decides for itself)
-                "audit" => ["block-insecure" => false],
-                "policy" => ["advisories" => ["block" => false]],
+                # resolve the framework at all. Formerly a throwaway test host installed it anyway, with advisory
+                # blocking off (for every line, SS6 included). No longer: blocking stays ON (standing rule, also for a
+                # throwaway host); the SS5 line uses the security forks below instead.
               ],
             ];
+            # SS5: the restruct SS5 security forks (patched -pN tags) and the advisory feed that matches them, in
+            # this order after the repositories above: forks, feed, Packagist without the forked names, no default
+            # Packagist. The block is the one in the README of restruct/ss5-advisories ("Use it in a project");
+            # keep the two in step. SS6 needs none of this (CMS 6 carries the fixes upstream).
+            if (getenv("SS") === "5.4") {
+              $forks = ["framework", "versioned", "assets", "userforms", "mfa"];
+              foreach ($forks as $name) {
+                $json["repositories"][] = ["type" => "vcs", "url" => "https://github.com/restruct/silverstripe-$name", "only" => ["silverstripe/$name"]];
+              }
+              $json["repositories"][] = ["type" => "composer", "url" => "https://restruct.github.io/ss5-advisories"];
+              $json["repositories"][] = ["type" => "composer", "url" => "https://repo.packagist.org",
+                "exclude" => array_merge(array_map(fn ($n) => "silverstripe/$n", $forks), ["silverstripe/cms"])];
+              $json["repositories"][] = ["packagist.org" => false];
+            }
             file_put_contents("host/composer.json", json_encode($json, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
           '
           cat host/composer.json
