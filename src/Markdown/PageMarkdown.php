@@ -60,6 +60,18 @@ class PageMarkdown
     public const TEMPLATE_SUFFIX = '_Markdown';
 
     /**
+     * eligibilityReason() values (1.3.0): why a page is not served as .md. Plain strings, stable within the major
+     * version, so a consumer can count or log them as they are.
+     */
+    public const INELIGIBLE_EXCLUDED_CLASS = 'excluded_class';
+
+    public const INELIGIBLE_NOT_IN_SEARCH = 'not_in_search';
+
+    public const INELIGIBLE_NOT_VIEWABLE = 'not_viewable';
+
+    public const INELIGIBLE_HOOK = 'update_is_eligible';
+
+    /**
      * How long a built /llms.txt is served before it is rebuilt.
      */
     private static int $llms_cache_seconds = 3600;
@@ -464,25 +476,66 @@ class PageMarkdown
         return $link . '.md';
     }
 
+    /**
+     * Whether the page may be served as .md (and listed in /llms.txt, advertised, indexed by consumers).
+     * Since 1.3.0 a thin wrapper around eligibilityReason(): the same checks in the same order, true when it names
+     * no reason.
+     */
     public function isEligible(SiteTree $page): bool
+    {
+        # foreach ((array) static::config()->get('excluded_classes') as $class) {
+        #     if (is_a($page, $class)) {
+        #         return false;
+        #     }
+        # }
+        # # "Show in search" off = not meant for indexing, so not served or listed either
+        # if (!$page->ShowInSearch) {
+        #     return false;
+        # }
+        # if (!$page->canView(null)) {
+        #     return false;
+        # }
+        # # Reached only for pages an anonymous visitor may view, so a project can narrow (leave out a page type or
+        # # section) but never widen what is served
+        # $eligible = true;
+        # $this->extend('updateIsEligible', $eligible, $page);
+        # return (bool) $eligible;
+        # 1.3.0: the checks moved to eligibilityReason(), so a caller can also learn WHICH one a page failed
+        return $this->eligibilityReason($page) === null;
+    }
+
+    /**
+     * Why a page is not eligible (isEligible() false), or null when it is. The first check that fails, in this order:
+     * - INELIGIBLE_EXCLUDED_CLASS: an excluded_classes class or subclass (redirector, virtual and error pages);
+     * - INELIGIBLE_NOT_IN_SEARCH: "Show in search" is off;
+     * - INELIGIBLE_NOT_VIEWABLE: canView() refuses an anonymous visitor (run it inside asAnonymousLive(), as
+     *   isEligible() is, or a logged-in member's rights decide);
+     * - INELIGIBLE_HOOK: an updateIsEligible extension left the page out.
+     * For reporting (why is this page not served or indexed?); a project's subclass that overrides it changes what
+     * isEligible() returns too.
+     *
+     * @api since 1.3.0
+     * @return string|null one of the INELIGIBLE_* constants, or null = eligible
+     */
+    public function eligibilityReason(SiteTree $page): ?string
     {
         foreach ((array) static::config()->get('excluded_classes') as $class) {
             if (is_a($page, $class)) {
-                return false;
+                return self::INELIGIBLE_EXCLUDED_CLASS;
             }
         }
         # "Show in search" off = not meant for indexing, so not served or listed either
         if (!$page->ShowInSearch) {
-            return false;
+            return self::INELIGIBLE_NOT_IN_SEARCH;
         }
         if (!$page->canView(null)) {
-            return false;
+            return self::INELIGIBLE_NOT_VIEWABLE;
         }
         # Reached only for pages an anonymous visitor may view, so a project can narrow (leave out a page type or
         # section) but never widen what is served
         $eligible = true;
         $this->extend('updateIsEligible', $eligible, $page);
-        return (bool) $eligible;
+        return $eligible ? null : self::INELIGIBLE_HOOK;
     }
 
     /**
