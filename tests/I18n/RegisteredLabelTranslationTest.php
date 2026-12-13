@@ -95,7 +95,8 @@ class RegisteredLabelTranslationTest extends SapphireTest
 
         $field = $prompt->getCMSFields()->dataFieldByName('TitleNice');
         $this->assertNotNull($field);
-        $this->assertSame('Vertaalde prompt', $field->getValue());
+        # dataValue(): Value() is SS5 only, getValue() SS6 only
+        $this->assertSame('Vertaalde prompt', $field->dataValue());
         $this->assertNull($prompt->getCMSFields()->dataFieldByName('Title'));
 
         # Searching by title still works: the search form keeps the Title database field
