@@ -59,8 +59,16 @@ class AIPrompt extends DataObject implements PermissionProvider
     # Names only: summaryFields() then takes each column's label from fieldLabels(), i.e. from lang/*.yml
     private static array $summary_fields = [
         'Key',
-        'Title',
+        # The translated title (#3); the Title db field stays searchable through searchable_fields below
+        'TitleNice',
         'IsOverriddenNice',
+        'LastEdited',
+    ];
+
+    # The search form the summary fields gave before TitleNice (a getter, so not searchable) replaced Title there
+    private static array $searchable_fields = [
+        'Key',
+        'Title',
         'LastEdited',
     ];
 
@@ -73,6 +81,8 @@ class AIPrompt extends DataObject implements PermissionProvider
         $labels = parent::fieldLabels($includerelations);
         $labels['Body'] = _t(__CLASS__ . '.db_Body', 'Prompt (override)');
         $labels['Notes'] = _t(__CLASS__ . '.db_Notes', 'Reason for this change');
+        # The translated title column keeps the Title field's own label
+        $labels['TitleNice'] = $labels['Title'];
         $labels['IsOverriddenNice'] = _t(__CLASS__ . '.IsOverriddenNice', 'Edited in CMS');
         $labels['LastEdited'] = _t(__CLASS__ . '.LastEdited', 'Last changed');
         return $labels;
@@ -85,11 +95,24 @@ class AIPrompt extends DataObject implements PermissionProvider
             : _t(__CLASS__ . '.OVERRIDDEN_NO', 'no (default)');
     }
 
+    /**
+     * The title as the CMS shows it: the translation under PromptRegistry.Title_<key> when a lang file has one (#3:
+     * a module that registers a prompt ships its title there), else the stored title. Translated at display time,
+     * so the database keeps the config title and PromptRegistry::ensureRecords() does not rewrite it per locale.
+     * Dots in the key become underscores, because _t() reads the dot as its class/entity separator.
+     */
+    public function getTitleNice(): string
+    {
+        return _t(PromptRegistry::class . '.Title_' . str_replace('.', '_', (string) $this->Key), (string) $this->Title);
+    }
+
     public function getCMSFields()
     {
         $fields = FieldList::create();
         $fields->push(ReadonlyField::create('Key', $this->fieldLabel('Key')));
-        $fields->push(ReadonlyField::create('Title', $this->fieldLabel('Title')));
+        # TitleNice: the translated title (#3), read-only like the stored one it replaces here
+        $fields->push(ReadonlyField::create('TitleNice', $this->fieldLabel('Title'), $this->getTitleNice()));
+        // $fields->push(ReadonlyField::create('Title', $this->fieldLabel('Title')));
         # The translation is escaped as text; {example} is then swapped for the one bit of markup, so a translator
         # never writes HTML
         $help = htmlspecialchars(_t(

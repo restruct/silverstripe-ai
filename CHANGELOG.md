@@ -6,6 +6,23 @@ signature-stable within a major version.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-13
+
+### Added
+
+- Translatable feature labels and prompt titles (#3). `AIUsageGuard::labelFor()` returns the translation under
+  `Restruct\AI\Usage\AIUsageGuard.Feature_<feature>` when a lang file has one, else the config `label` as before.
+  `AIPrompt::getTitleNice()` returns the translation under `Restruct\AI\Prompt\PromptRegistry.Title_<key>` (dots
+  in the key as underscores), else the stored title; the prompt list column and the read-only title field in the
+  edit form use it. The database keeps the config title. A module that registers a feature or prompt only adds
+  those keys to its lang files.
+
+### Changed
+
+- `AIPrompt.summary_fields` lists `TitleNice` instead of `Title`, under the same column heading. `searchable_fields`
+  is now explicit (`Key`, `Title`, `LastEdited`), the set the summary fields gave before, so the search form is
+  unchanged.
+
 ## [1.1.0] - 2026-12-02
 
 Anthropic prompt caching, on by default. See [Upgrading](docs/en/upgrading.md#from-10x-to-110): it needs `dev/build`
@@ -118,7 +135,8 @@ First public release. The 0.x line was used privately; a project coming from it 
 
 - Commented-out code and features that were replaced or never used in 0.x.
 
-[Unreleased]: https://github.com/restruct/silverstripe-ai/compare/1.1.0...HEAD
+[Unreleased]: https://github.com/restruct/silverstripe-ai/compare/1.2.0...HEAD
+[1.2.0]: https://github.com/restruct/silverstripe-ai/compare/1.1.0...1.2.0
 [1.1.0]: https://github.com/restruct/silverstripe-ai/compare/1.0.2...1.1.0
 [1.0.2]: https://github.com/restruct/silverstripe-ai/compare/1.0.1...1.0.2
 [1.0.1]: https://github.com/restruct/silverstripe-ai/compare/1.0.0...1.0.1

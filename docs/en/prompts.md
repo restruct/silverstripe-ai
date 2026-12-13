@@ -19,6 +19,16 @@ Restruct\AI\Prompt\PromptRegistry:
 
 Keys are free text up to 100 characters; a dotted `feature.purpose` scheme keeps the CMS list readable.
 
+The title is stored as written in config. The CMS shows it translated when your module's lang files have the key
+`Title_<key>` under `Restruct\AI\Prompt\PromptRegistry`, with the dots in the key as underscores (1.2.0). The
+database keeps the config title, so the sync does not rewrite it per locale:
+
+```yaml
+nl:
+  Restruct\AI\Prompt\PromptRegistry:
+    Title_ticket_classify: 'Een ticket indelen'
+```
+
 ## Using it
 
 ```php
