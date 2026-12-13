@@ -371,9 +371,16 @@ class AIUsageGuard
         return $members;
     }
 
+    /**
+     * The feature's CMS label: the translation under AIUsageGuard.Feature_<feature> when a lang file has one (#3:
+     * a module that registers a feature ships its label there), else the config label, else the feature key.
+     * Dots in the feature key become underscores, because _t() reads the dot as its class/entity separator.
+     */
     public function labelFor(string $feature): string
     {
-        return (string) (((array) static::config()->get('features'))[$feature]['label'] ?? $feature);
+        $configLabel = (string) (((array) static::config()->get('features'))[$feature]['label'] ?? $feature);
+        # Keyed on this class, not static::class, so a subclassed guard reads the same lang keys
+        return _t(AIUsageGuard::class . '.Feature_' . str_replace('.', '_', $feature), $configLabel);
     }
 
     /**

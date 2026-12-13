@@ -41,7 +41,14 @@ Restruct\AI\Usage\AIUsageGuard:
 ```
 
 A feature that is not listed still works and is logged; it falls under `default_monthly_cap`. The label is what the
-CMS report shows.
+CMS report shows. To translate it, ship the key `Feature_<feature>` under `Restruct\AI\Usage\AIUsageGuard` in your
+module's lang files (dots in the feature key become underscores); without one the config label shows (1.2.0):
+
+```yaml
+nl:
+  Restruct\AI\Usage\AIUsageGuard:
+    Feature_ticket_classification: 'Tickets indelen'
+```
 
 When a feature is at or over its cap, the next call throws `AIBudgetExceededException` before sending, logs the
 refusal and writes a `refused` row. The first refusal of a feature in `refusal_error_interval` seconds (default an
