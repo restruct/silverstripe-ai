@@ -117,6 +117,7 @@ The middleware is registered after the framework's request processors and core s
 | `markdownFor($page)` | the page's Markdown, as served |
 | `pageHtml($page)` | the page's in-page HTML (before narrowing and conversion) |
 | `isEligible($page)` | whether the page may be served |
+| `eligibilityReason($page)` | why it may not (1.3.0): `PageMarkdown::INELIGIBLE_EXCLUDED_CLASS`, `INELIGIBLE_NOT_IN_SEARCH`, `INELIGIBLE_NOT_VIEWABLE` or `INELIGIBLE_HOOK` (the first check that fails, in that order), or null when it may. Call it inside `asAnonymousLive()`, as the module does, so canView() is the anonymous one |
 | `findPage($link)` | the live, anonymously viewable page at a link, or null |
 | `asAnonymousLive($fn)` | runs `$fn` on the live stage, as no member, with a controller on the stack: read page content under the same conditions as the `.md` output (e.g. from a queued job) |
 | `llmsTxt()` | the `/llms.txt` body |

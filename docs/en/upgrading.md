@@ -1,5 +1,15 @@
 # Upgrading
 
+## From 1.2.x to 1.3.0
+
+No schema change: `composer update restruct/silverstripe-ai` and `flush=1`. Nothing to configure.
+
+- New: `PageMarkdown::eligibilityReason($page)` names why a page is not served as `.md` (see the
+  [CHANGELOG](../../CHANGELOG.md)).
+- `isEligible()` returns what it returned before. **A subclass that overrides `isEligible()`** keeps working, but
+  `eligibilityReason()` does not know about its extra rule: move the rule into an `eligibilityReason()` override
+  (return a reason of your own, a string) to have both agree, or use the `updateIsEligible` hook, which both see.
+
 ## From 1.0.x to 1.1.0
 
 Prompt caching for Anthropic requests, **on by default**.

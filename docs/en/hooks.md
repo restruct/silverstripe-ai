@@ -17,7 +17,8 @@ Restruct\AI\Markdown\PageMarkdown:
 | `AIPrompt` | `updateCMSFields($fields)` | at the end of `getCMSFields()` | the usual form hook for the prompt edit form |
 
 `updateIsEligible` also decides what `llmsTxt()`, `alternateLink()` and `findPage()` return, since they all ask
-`isEligible()`. `markdownFor()` runs its hooks on the live stage as no member.
+`isEligible()`. A page this hook leaves out gets the reason `INELIGIBLE_HOOK` from `eligibilityReason()` (1.3.0).
+`markdownFor()` runs its hooks on the live stage as no member.
 
 Example:
 

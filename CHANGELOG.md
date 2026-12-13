@@ -6,6 +6,23 @@ signature-stable within a major version.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-13
+
+No schema change (`flush=1` is enough). See [Upgrading](docs/en/upgrading.md#from-12x-to-130).
+
+### Added
+
+- `PageMarkdown::eligibilityReason($page)` (`@api`): why a page is not served as `.md`, as one of the new constants
+  `INELIGIBLE_EXCLUDED_CLASS`, `INELIGIBLE_NOT_IN_SEARCH`, `INELIGIBLE_NOT_VIEWABLE`, `INELIGIBLE_HOOK` (the first
+  check that fails, in that order), or null when it is. For reports such as "why is this page not in the index".
+  [Markdown alternate](docs/en/markdown-alternate.md#using-the-markdown-in-code).
+
+### Changed
+
+- `PageMarkdown::isEligible()` now returns `eligibilityReason() === null`: the same checks in the same order, so the
+  result is unchanged. A subclass that overrides `eligibilityReason()` changes `isEligible()` too; one that overrides
+  only `isEligible()` keeps its own answer there, and `eligibilityReason()` does not see it.
+
 ## [1.2.0] - 2026-12-13
 
 ### Added
@@ -135,7 +152,8 @@ First public release. The 0.x line was used privately; a project coming from it 
 
 - Commented-out code and features that were replaced or never used in 0.x.
 
-[Unreleased]: https://github.com/restruct/silverstripe-ai/compare/1.2.0...HEAD
+[Unreleased]: https://github.com/restruct/silverstripe-ai/compare/1.3.0...HEAD
+[1.3.0]: https://github.com/restruct/silverstripe-ai/compare/1.2.0...1.3.0
 [1.2.0]: https://github.com/restruct/silverstripe-ai/compare/1.1.0...1.2.0
 [1.1.0]: https://github.com/restruct/silverstripe-ai/compare/1.0.2...1.1.0
 [1.0.2]: https://github.com/restruct/silverstripe-ai/compare/1.0.1...1.0.2
