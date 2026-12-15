@@ -1,5 +1,47 @@
 # Upgrading
 
+## From 1.3.x to 1.4.0
+
+No schema change: `flush=1` is enough. The Markdown pages (`<page>.md`, `/llms.txt`) can now render and narrow
+through [restruct/silverstripe-rendered-content-extractor](https://github.com/restruct/silverstripe-rendered-content-extractor)
+(#1). A site without silverstripe/cms has nothing to do.
+
+**A site that serves the Markdown pages (or reads them, e.g. a search index built from `markdownFor()`):**
+
+1. `composer require restruct/silverstripe-rendered-content-extractor:^0.1.2`, then `flush=1`. Without it nothing
+   changes: the 1.3 code runs, deprecated, until 2.0.
+2. Move config to the extractor's classes. The old keys keep working in 1.4.x (entries a project ADDED are carried
+   over), so this can wait, but it must be done before 2.0:
+
+   | 1.3 key | 1.4 key |
+   |---|---|
+   | `Restruct\AI\Markdown\PageMarkdown.ignore_selectors` | `Restruct\Silverstripe\RenderedContentExtractor\ContentNarrower.ignore_selectors` |
+   | `Restruct\AI\Markdown\PageMarkdown.excluded_classes` | `Restruct\Silverstripe\RenderedContentExtractor\PageEligibility.excluded_classes` |
+
+   A project that REMOVED a default from either list (with `Config::modify()->set()`) must now remove it from the
+   new key: the old key's defaults are not carried over, the new class has the same defaults of its own.
+3. Optional: page code with side effects (view counters, mail, outside calls) can skip them during a `.md` render
+   with `PageRenderer::isRendering()`.
+
+**What output may differ, with the extractor installed:**
+
+- A render that contains a `<main>` but no header, footer or nav: 1.3 kept the whole HTML, 1.4 only the `<main>`.
+  This hits a `Layout` template that wraps its content in `<main>` next to a sidebar or other blocks: what sits
+  outside the `<main>` is no longer in the `.md`. Fix: move it inside, or name a container of your own in
+  `ContentNarrower.custom_content_selectors`.
+- A page whose content area is `role="main"` and not `<main>`: now narrowed to it (1.3: kept whole, or the body).
+- A page with a hidden `<main hidden>` before the visible one: now the visible one (1.3: the first).
+- Elements marked `data-content-ignore` are now dropped.
+- A `.md` render started from a CMS request or a queued job now uses the site's front-end themes and default
+  locale (1.3: whatever the request had, e.g. the admin theme or the editor's CMS language).
+
+On a site whose Layout templates have no `<main>` (a theme that renders `<main>` in the outer `Page.ss`, which the
+`.md` render does not use) and whose ignore list was in the old key, the `.md` output of the pages we compared was
+byte-identical before and after. Compare a few of your own pages before and after (`curl <page>.md`).
+
+**Code:** `asAnonymousLive()`, `markdownFor()`, `pageHtml()`, `isEligible()` and `eligibilityReason()` keep their
+signatures. A subclass that overrides `narrow()` keeps working. `selectorToXPath()` is deprecated.
+
 ## From 1.2.x to 1.3.0
 
 No schema change: `composer update restruct/silverstripe-ai` and `flush=1`. Nothing to configure.

@@ -13,7 +13,9 @@ registered prompt.
 Requirements: PHP ^8.2, Silverstripe framework ^5.4 or ^6, silverstripe/admin, silverstripe/versioned,
 symbiote/silverstripe-queuedjobs, guzzlehttp/guzzle ^7.5, league/html-to-markdown ^5.1. `silverstripe/cms` is
 optional: it is only needed for the Markdown pages and `/llms.txt` (those config fragments carry an
-`Only: classexists` guard, so a site without the CMS simply does not get them).
+`Only: classexists` guard, so a site without the CMS simply does not get them). A site that serves the Markdown
+pages should also require [restruct/silverstripe-rendered-content-extractor](https://github.com/restruct/silverstripe-rendered-content-extractor) ^0.1.2 (a
+suggest, since it needs the CMS): see [Markdown pages](markdown-alternate.md#rendering-and-narrowing).
 
 ## Switching AI on, and the API keys
 

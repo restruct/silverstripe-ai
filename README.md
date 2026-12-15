@@ -12,6 +12,8 @@ prompts, models and providers on the same input, and Markdown variants of publis
   symbiote/silverstripe-queuedjobs
 - An Anthropic and/or OpenAI API key
 - `silverstripe/cms` is optional: without it you get everything except the Markdown pages and `/llms.txt`
+- For the Markdown pages, also `restruct/silverstripe-rendered-content-extractor` ^0.1.2 (suggested; since 1.4.0 it renders and
+  narrows the pages, see [Markdown pages](docs/en/markdown-alternate.md#rendering-and-narrowing))
 
 ## Install
 

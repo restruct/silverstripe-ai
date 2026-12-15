@@ -96,11 +96,15 @@ A class that uses `AIProviderTrait` directly reads the same keys from its own co
 
 | Key | Default | Meaning |
 |---|---|---|
-| `excluded_classes` | `[RedirectorPage, VirtualPage, ErrorPage]` | page classes (and subclasses) never served or listed |
+| `excluded_classes` | `[RedirectorPage, VirtualPage, ErrorPage]` | page classes (and subclasses) never served or listed. **Deprecated in 1.4.0**: with the extractor, set `PageEligibility.excluded_classes`; entries added here still apply until 2.0 |
 | `llms_cache_seconds` | `3600` | how long a built `/llms.txt` is served |
 | `llms_max_pages` | `500` | most pages listed in `/llms.txt` |
 | `advertise` | `true` | add the `<link rel="alternate">` tag and `Link` header (only while the middleware is enabled) |
-| `ignore_selectors` | `['[data-ai-ignore]', '[v-if]', '[v-else-if]', '[v-else]', '[v-for]', '[v-cloak]', '[v-show]']` | elements dropped before conversion: simple CSS or XPath |
+| `ignore_selectors` | `['[data-ai-ignore]', '[v-if]', '[v-else-if]', '[v-else]', '[v-for]', '[v-cloak]', '[v-show]']` | elements dropped before conversion: simple CSS or XPath. **Deprecated in 1.4.0**: with the extractor, set `ContentNarrower.ignore_selectors`; entries added here still apply until 2.0 |
+
+With restruct/silverstripe-rendered-content-extractor installed (1.4.0), narrowing and the page-type check are
+configured on its classes, `Restruct\Silverstripe\RenderedContentExtractor\ContentNarrower` and `PageEligibility`:
+see its README.
 
 ## `Restruct\AI\Markdown\HtmlToMarkdown`
 

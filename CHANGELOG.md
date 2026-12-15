@@ -6,6 +6,52 @@ signature-stable within a major version.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-15
+
+No schema change (`flush=1` is enough). The Markdown pages can now use
+[restruct/silverstripe-rendered-content-extractor](https://github.com/restruct/silverstripe-rendered-content-extractor)
+(#1); a site that serves them should require it. See [Upgrading](docs/en/upgrading.md#from-13x-to-140), which also
+lists what `.md` output may differ.
+
+### Added
+
+- Suggested dependency `restruct/silverstripe-rendered-content-extractor` ^0.1.2 (a suggest, not a require: it
+  needs silverstripe/cms, which this module only suggests). When it is installed, `PageMarkdown` uses it for:
+  - rendering isolation: `asAnonymousLive()` is `PageRenderer::isolated(Versioned::LIVE, null, $fn)`, and the
+    page render (`renderPage()`) runs inside it too. On top of what 1.3 did (live stage, no member, a fresh request
+    with the original scheme and Host, an empty session) it resets, and afterwards restores, the front-end themes,
+    the Requirements backend, `HTTPCacheControlMiddleware`, the default reading mode, the Director current page and
+    the locale. A `.md` render from a CMS request or a queued job now gets the site's themes and language, and
+    leaves the caller's state alone. `PageRenderer::isRendering()` is true while it runs;
+  - narrowing: `narrow()` is `ContentNarrower::narrow()` (config `ContentNarrower.ignore_selectors`,
+    `content_selectors`, `custom_content_selectors`; the page goes to its `updateContentSelectors` hook);
+  - the page-type check: `PageEligibility::isEligible($page, 'markdown')` (config
+    `PageEligibility.excluded_classes`; its `updateIsEligible` hook). This module's own `updateIsEligible` hook,
+    "Show in search" and the anonymous `canView()` stay as they were. When a `PageEligibility` extension is
+    registered, `/llms.txt` no longer filters page classes in SQL, so a page that extension lets back in is listed.
+- `[data-content-ignore]` drops an element, next to `[data-ai-ignore]` (an extractor default).
+
+### Changed
+
+- With the extractor, the content area is the first visible `<main>`, else `[role=main]`, else the body. 1.3 kept
+  `<main>` only when the HTML also had a header, footer or nav, did not know `[role=main]`, and took the first
+  `<main>` even when hidden.
+- With the extractor, `asAnonymousLive()` takes the scheme and Host from the Injector's request; outside a request
+  (a queued job, the CLI) the scheme comes from `SS_BASE_URL`. 1.3 also looked at the current controller's request.
+
+### Deprecated
+
+- `PageMarkdown.ignore_selectors`: use `ContentNarrower.ignore_selectors`. Entries a project added are still
+  applied with the extractor (merged for the call), until 2.0.
+- `PageMarkdown.excluded_classes`: use `PageEligibility.excluded_classes`. Classes a project added are still
+  excluded with the extractor, until 2.0.
+- `PageMarkdown::selectorToXPath()`: with the extractor it returns `ContentNarrower::selectorToXPath()`.
+- Running without the extractor: the 1.3 rendering and narrowing (`legacyNarrow()` and the 1.3 body of
+  `asAnonymousLive()`) still run unchanged when it is not installed, and go in 2.0.
+
+A `Deprecation::notice()` is raised once per request when the legacy keys are in use; it shows only where
+deprecation notices are on (`SS_DEPRECATION_ENABLED`).
+
 ## [1.3.0] - 2026-12-13
 
 No schema change (`flush=1` is enough). See [Upgrading](docs/en/upgrading.md#from-12x-to-130).
