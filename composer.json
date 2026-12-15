@@ -42,10 +42,12 @@
     "require-dev": {
         "phpunit/phpunit": "^9.6 || ^11.3",
         "silverstripe/cms": "^5 || ^6",
-        "silverstripe/siteconfig": "^5 || ^6"
+        "silverstripe/siteconfig": "^5 || ^6",
+        "restruct/silverstripe-rendered-content-extractor": "^0.1.2"
     },
     "suggest": {
         "silverstripe/cms": "Markdown variants of published pages (<page>.md) and /llms.txt",
+        "restruct/silverstripe-rendered-content-extractor": "(^0.1.2, needs silverstripe/cms) the Markdown pages render isolated from the CMS request or job they run in, and narrow to the page's <main>; without it the deprecated 1.3 rendering and narrowing run (removed in 2.0)",
         "silverstripe/siteconfig": "site title and tagline in /llms.txt (comes with silverstripe/cms)"
     },
     "autoload": {

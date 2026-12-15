@@ -1,5 +1,7 @@
 # Unit tests on the supported Silverstripe x PHP lines, with and without silverstripe/cms (the module only suggests
 # it: without it everything but the Markdown pages and /llms.txt must work, and those tests report as skipped).
+# 1.4.0: the CMS legs also install restruct/silverstripe-rendered-content-extractor (a suggest, as it needs the CMS),
+# except one, which keeps the deprecated 1.3 rendering and narrowing under test until 2.0 removes them.
 #
 # The module is tested the way a site uses it: a throwaway host project requires it from the checkout through a
 # path repository, and phpunit runs from that project's root with the framework's bootstrap.
@@ -20,7 +22,7 @@ concurrency:
 
 jobs:
   tests:
-    name: SS ${{ matrix.ss }} / PHP ${{ matrix.php }} / ${{ matrix.cms && 'with cms' || 'no cms' }}
+    name: SS ${{ matrix.ss }} / PHP ${{ matrix.php }} / ${{ matrix.cms && 'with cms' || 'no cms' }}${{ matrix.cms && !matrix.extractor && ' (no extractor)' || '' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -28,12 +30,14 @@ jobs:
         include:
           # cms: the installer (the CMS recipe plus the project's Page and PageController, which silverstripe/cms
           # needs to boot); no cms: the core recipe and the admin only
-          - { ss: '5.4', php: '8.2', cms: true,  installer: '~5.4.0', framework: '',       admin: '',     phpunit: '^9.6' }
-          - { ss: '5.4', php: '8.3', cms: true,  installer: '~5.4.0', framework: '',       admin: '',     phpunit: '^9.6' }
-          - { ss: '5.4', php: '8.3', cms: false, installer: '',       framework: '~5.4.0', admin: '^2.4', phpunit: '^9.6' }
-          - { ss: '6',   php: '8.3', cms: true,  installer: '^6',     framework: '',       admin: '',     phpunit: '^11.3' }
-          - { ss: '6',   php: '8.4', cms: true,  installer: '^6',     framework: '',       admin: '',     phpunit: '^11.3' }
-          - { ss: '6',   php: '8.4', cms: false, installer: '',       framework: '^6',     admin: '^3',   phpunit: '^11.3' }
+          # extractor: restruct/silverstripe-rendered-content-extractor in the host (1.4.0); the 5.4 / 8.2 CMS leg
+          # leaves it out, so the deprecated 1.3 fallback runs for real somewhere
+          - { ss: '5.4', php: '8.2', cms: true,  extractor: false, installer: '~5.4.0', framework: '',       admin: '',     phpunit: '^9.6' }
+          - { ss: '5.4', php: '8.3', cms: true,  extractor: true,  installer: '~5.4.0', framework: '',       admin: '',     phpunit: '^9.6' }
+          - { ss: '5.4', php: '8.3', cms: false, extractor: false, installer: '',       framework: '~5.4.0', admin: '^2.4', phpunit: '^9.6' }
+          - { ss: '6',   php: '8.3', cms: true,  extractor: true,  installer: '^6',     framework: '',       admin: '',     phpunit: '^11.3' }
+          - { ss: '6',   php: '8.4', cms: true,  extractor: true,  installer: '^6',     framework: '',       admin: '',     phpunit: '^11.3' }
+          - { ss: '6',   php: '8.4', cms: false, extractor: false, installer: '',       framework: '^6',     admin: '^3',   phpunit: '^11.3' }
 
     services:
       # MySQL rather than SQLite: one adapter on both SS lines, and the same database the module runs on in practice
@@ -81,6 +85,7 @@ jobs:
           ADMIN: ${{ matrix.admin }}
           PHPUNIT: ${{ matrix.phpunit }}
           SS: ${{ matrix.ss }}
+          EXTRACTOR: ${{ matrix.extractor && '1' || '' }}
         run: |
           mkdir host
           # Written by PHP so each matrix cell only lists the packages it has
@@ -89,6 +94,10 @@ jobs:
               ? ["silverstripe/installer" => getenv("INSTALLER")]
               : ["silverstripe/recipe-core" => getenv("FRAMEWORK"), "silverstripe/admin" => getenv("ADMIN")];
             $require["restruct/silverstripe-ai"] = "*@dev";
+            # The suggested renderer/narrower (1.4.0); it requires silverstripe/cms, so CMS legs only
+            if (getenv("EXTRACTOR") !== "") {
+              $require["restruct/silverstripe-rendered-content-extractor"] = "^0.1.2";
+            }
             $json = [
               "name" => "ci/host",
               "type" => "project",
